@@ -1,7 +1,7 @@
 # chart-base documentation
 
-The [README](../README.md) is the reference for consumers: quick start, recipes, every value and a
-one-paragraph summary of each design decision. This directory is the long-form record behind it.
+The [README](../README.md) is the reference for consumers: quick start, recipes and every value. This directory
+holds the reasoning and the procedures behind it.
 
 ## Start here
 
@@ -10,26 +10,13 @@ one-paragraph summary of each design decision. This directory is the long-form r
 | [Ten decisions that shape chart-base](decisions.md) | See the decisions with the most consequence, each with its problem, the rejected alternative and its cost |
 | [From 1.0 to 1.6.1 without breaking the contract](case-study-1.x.md) | See how eight 1.x releases kept the 1.0 contract, and what the checks caught |
 
-## Architecture decision records
+## Reference
 
-[`adr/`](adr/README.md) holds one record per design decision: the context and the constraints, the
-decision, its consequences and every alternative that was considered. ADR *N* expands decision *N*
-of the README.
-
-## Roadmap
-
-[`roadmap.md`](roadmap.md): the planned releases up to 1.0, the principles every release follows, and
-the features that were rejected, with the reason.
-
-## Upgrade guide
-
-[`upgrading.md`](upgrading.md): what to change in your values for every breaking release, and which objects
-a fix release changes.
-
-## Release records
-
-[`releases/`](releases/README.md): one execution record per release, with its rulings, deviations, review findings
-and the measurements behind them.
+| Page | For |
+|---|---|
+| [Architecture decision records](adr/README.md) | One record per design decision: context, decision, consequences and the alternatives considered |
+| [Roadmap](roadmap.md) | The principles every change follows, open decisions, what waits for a major and what is out of scope |
+| [Upgrade guide](upgrading.md) | Moving from 0.x to 1.x, and the procedures some changes need (ServiceAccount, KEDA, StatefulSet) |
 
 ## Guides
 
@@ -50,9 +37,7 @@ and the measurements behind them.
 
 ## Conventions
 
-- English, Markdown, LF line endings. Links inside `docs/` are relative; CI checks every link and
-  anchor (`docs` job).
+- English, Markdown, LF line endings. Links inside `docs/` are relative; CI checks every link and anchor (`docs` job).
 - `docs/` is not part of the published chart and never triggers a release
   ([ADR-0000](adr/0000-record-architecture-decisions.md)).
-- Every release updates the documentation it affects: new ADRs, the roadmap status, guides and
-  runbooks.
+- A change updates the documentation it affects in the same pull request: a new ADR, the guides and the runbooks.
