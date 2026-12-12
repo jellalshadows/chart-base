@@ -98,7 +98,7 @@ kubectl wait --for=condition=Established --timeout=60s crd/servicemonitors.monit
 helm install external-secrets external-secrets --repo https://charts.external-secrets.io \
   --version "$ESO_CHART_VERSION" --namespace external-secrets --create-namespace --wait --timeout 5m
 # KEDA's chart (its CRDs, operator, metrics server and admission webhooks) for the keda scenario. KEDA 2.21 is tested on
-# Kubernetes 1.34 to 1.36: on both legs here it only logs a warning (docs/guides/testing.md).
+# Kubernetes 1.34 to 1.36: on both legs here it only logs a warning.
 helm install keda keda --repo https://kedacore.github.io/charts \
   --version "$KEDA_CHART_VERSION" --namespace keda --create-namespace --wait --timeout 5m || {
   kubectl get pods,events -n keda >&2 || true

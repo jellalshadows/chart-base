@@ -889,7 +889,7 @@ done
 rrender() { # <chart dir> <values file>: the direct render, its errors and its exit code (a failed render is compared too)
   local out rc=0
   out="$(helm template vending "$1" --namespace platform --kube-version 1.33.0 -f "$2" 2> "$reuse/stderr")" || rc=$?
-  # The error lines sorted: Helm lists several schema errors in no fixed order (docs/guides/testing.md).
+  # The error lines sorted: Helm lists several schema errors in no fixed order.
   printf '%s\n%s\nexit %s\n' "$out" "$(LC_ALL=C sort "$reuse/stderr")" "$rc"
 }
 differs() { # <wanted render> <render>: the first lines that differ, for a FAIL line
