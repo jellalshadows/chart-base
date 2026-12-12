@@ -55,7 +55,7 @@
       "pattern": "^[0-9]+%$"
     },
     "lifecycleHandler": {
-      "description": "A lifecycle hook of the main container: exactly one handler. A handler set to null is absent (ADR-0070; each oneOf branch requires its handler non-null), so an override switches the handler by setting the previous one to null next to the new one.",
+      "description": "A lifecycle hook of the main container: exactly one handler. A handler set to null is absent (each oneOf branch requires its handler non-null), so an override switches the handler by setting the previous one to null next to the new one.",
       "type": "object",
       "additionalProperties": false,
       "oneOf": [
@@ -89,7 +89,7 @@
       }
     },
     "httpGetHandler": {
-      "description": "The httpGet handler of a lifecycle hook; no host (Pod Security baseline rejects it from policy v1.34). A null optional field (path, scheme, httpHeaders) is absent (ADR-0070; the hooks render pruned); port stays required. A probe's is definitions.probeHttpGetHandler, the same fields.",
+      "description": "The httpGet handler of a lifecycle hook; no host (Pod Security baseline rejects it from policy v1.34). A null optional field (path, scheme, httpHeaders) is absent (the hooks render pruned); port stays required. A probe's is definitions.probeHttpGetHandler, the same fields.",
       "type": "object",
       "additionalProperties": false,
       "required": ["port"],
@@ -128,13 +128,13 @@
       "pattern": "^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$"
     },
     "extraLabels": {
-      "description": "Extra labels of an object that also carries the chart's labels: the keys the chart sets itself are rejected (they would render twice), also set to null. Each is a false schema, so its error names the key's own path (ADR-0068); extraObject.metadata.labels repeats them. A key set to null is absent (ADR-0070): a commonLabels value then applies.",
+      "description": "Extra labels of an object that also carries the chart's labels: the keys the chart sets itself are rejected (they would render twice), also set to null. Each is a false schema, so its error names the key's own path; extraObject.metadata.labels repeats them. A key set to null is absent: a commonLabels value then applies.",
       "type": "object",
       "properties": { "app.kubernetes.io/name": false, "app.kubernetes.io/instance": false, "app.kubernetes.io/part-of": false, "app.kubernetes.io/version": false, "app.kubernetes.io/managed-by": false, "helm.sh/chart": false },
       "additionalProperties": { "if": { "not": { "type": "null" } }, "then": { "type": "string" } }
     },
     "extraAnnotations": {
-      "description": "Annotations of an object that also carries the chart's: Helm's hook keys (helm.sh/hook*), Helm's ownership keys (meta.helm.sh/*) and the chart's checksums (checksum/config-env, checksum/config-files) are rejected (a hook key would turn the object into a Helm hook), also set to null. Values are strings; a key set to null is absent (ADR-0070), and a commonAnnotations value then applies. Each reserved key is a false schema, so its error names the key's own path (ADR-0068); extraObject.metadata.annotations and commonAnnotations repeat them.",
+      "description": "Annotations of an object that also carries the chart's: Helm's hook keys (helm.sh/hook*), Helm's ownership keys (meta.helm.sh/*) and the chart's checksums (checksum/config-env, checksum/config-files) are rejected (a hook key would turn the object into a Helm hook), also set to null. Values are strings; a key set to null is absent, and a commonAnnotations value then applies. Each reserved key is a false schema, so its error names the key's own path; extraObject.metadata.annotations and commonAnnotations repeat them.",
       "type": "object", "additionalProperties": { "if": { "not": { "type": "null" } }, "then": { "type": "string" } },
       "patternProperties": { "^helm\\.sh/hook": false, "^meta\\.helm\\.sh/": false },
       "properties": { "checksum/config-env": false, "checksum/config-files": false }
@@ -196,7 +196,7 @@
       }
     },
     "hpaBehavior": {
-      "description": "An HPA's spec.behavior (autoscaling.behavior, keda.behavior), Kubernetes' shape without tolerance; null = not rendered. A null direction or a null field of a direction is absent (ADR-0070; rendered pruned): a behavior whose every direction is null is not rendered, and a direction whose every field is null renders {}, which the API server fills with its defaults, as an absent direction. An item of policies is taken as written.",
+      "description": "An HPA's spec.behavior (autoscaling.behavior, keda.behavior), Kubernetes' shape without tolerance; null = not rendered. A null direction or a null field of a direction is absent (rendered pruned): a behavior whose every direction is null is not rendered, and a direction whose every field is null renders {}, which the API server fills with its defaults, as an absent direction. An item of policies is taken as written.",
       "type": ["object", "null"], "additionalProperties": false, "minProperties": 1,
       "properties": {
         "scaleUp": { "if": { "not": { "type": "null" } }, "then": { "$ref": "#/definitions/hpaScalingRules" } },
@@ -498,7 +498,7 @@
       }
     },
     "volume": {
-      "description": "An entry of volumes: one pod volume (a volumeClaimTemplate entry: one claim template of a statefulset, ADR-0071) and, with mountPath, its mount in the main container. null = no entry; every optional field also accepts null (absent). One closed list of the fields of every type: a field of another type is rejected by templates/validate.yaml, so that an overlay can change the type by setting the previous type's fields to null.",
+      "description": "An entry of volumes: one pod volume (a volumeClaimTemplate entry: one claim template of a statefulset) and, with mountPath, its mount in the main container. null = no entry; every optional field also accepts null (absent). One closed list of the fields of every type: a field of another type is rejected by templates/validate.yaml, so that an overlay can change the type by setting the previous type's fields to null.",
       "type": ["object", "null"], "additionalProperties": false, "required": ["type"],
       "properties": {
         "type": { "enum": ["emptyDir", "configMap", "secret", "persistentVolumeClaim", "ephemeral", "volumeClaimTemplate"] },
@@ -528,7 +528,7 @@
       ]
     },
     "resources": {
-      "description": "Container resources, of the main container and of every init container and sidecar: requests.cpu and requests.memory required (ADR-0014); a null limit or request other than those two is absent, and limits: null is no limit.",
+      "description": "Container resources, of the main container and of every init container and sidecar: requests.cpu and requests.memory required; a null limit or request other than those two is absent, and limits: null is no limit.",
       "type": "object",
       "additionalProperties": false,
       "required": ["requests"],
@@ -545,7 +545,7 @@
       }
     },
     "envVar": {
-      "description": "One variable of env, NAME: {valueFrom: {<one source>}}: the one definition of the env of every container (the main container's, an init container's, a sidecar's). The sources: fieldRef, resourceFieldRef, secretKeyRef, configMapKeyRef (Kubernetes', copied as written) and externalSecretKeyRef (the chart's: a key of the component's own ExternalSecret Secret, rendered as a secretKeyRef on <fullname>-secrets). A literal (a string, number or boolean) passes the schema and fails in templates/validate.yaml with a remedy. A null source and a null optional field of a source are absent (ADR-0070; each oneOf branch requires its source non-null, so an override switches the source by setting the previous one to null next to the new one); valueFrom and a source's required fields stay non-null, and exactly one non-null source remains.",
+      "description": "One variable of env, NAME: {valueFrom: {<one source>}}: the one definition of the env of every container (the main container's, an init container's, a sidecar's). The sources: fieldRef, resourceFieldRef, secretKeyRef, configMapKeyRef (Kubernetes', copied as written) and externalSecretKeyRef (the chart's: a key of the component's own ExternalSecret Secret, rendered as a secretKeyRef on <fullname>-secrets). A literal (a string, number or boolean) passes the schema and fails in templates/validate.yaml with a remedy. A null source and a null optional field of a source are absent (each oneOf branch requires its source non-null, so an override switches the source by setting the previous one to null next to the new one); valueFrom and a source's required fields stay non-null, and exactly one non-null source remains.",
       "type": ["object", "string", "number", "boolean"],
       "additionalProperties": false,
       "required": ["valueFrom"],
@@ -826,14 +826,14 @@
         "properties": {
           "name": { "type": "string", "pattern": "^[a-z]([-a-z0-9]*[a-z0-9])?$", "maxLength": 15 },
           "containerPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
-          "servicePort": { "description": "The Service port; absent or null: containerPort (ADR-0070).", "if": { "not": { "type": "null" } }, "then": { "type": "integer", "minimum": 1, "maximum": 65535 } },
+          "servicePort": { "description": "The Service port; absent or null: containerPort.", "if": { "not": { "type": "null" } }, "then": { "type": "integer", "minimum": 1, "maximum": 65535 } },
           "appProtocol": { "description": "The application protocol of the Service port (since 1.4.0), written on the Service port only: an IANA service name, kubernetes.io/h2c, kubernetes.io/ws, kubernetes.io/wss or a domain-prefixed name, which the API server checks. null or absent writes none.", "type": ["string", "null"], "minLength": 1 }
         }
       }
     },
     "resources": { "$ref": "#/definitions/resources" },
     "config": {
-      "description": "Literal variables of the main container, in its ConfigMap. A NAME matches ^[A-Za-z_][A-Za-z0-9_]*$ (an environment variable name); another name fails at the map's path. NAME: null is absent (ADR-0070); with only null entries there is no ConfigMap.",
+      "description": "Literal variables of the main container, in its ConfigMap. A NAME matches ^[A-Za-z_][A-Za-z0-9_]*$ (an environment variable name); another name fails at the map's path. NAME: null is absent; with only null entries there is no ConfigMap.",
       "type": "object",
       "patternProperties": { "^[A-Za-z_][A-Za-z0-9_]*$": { "if": { "not": { "type": "null" } }, "then": { "type": ["string", "number", "boolean"] } } },
       "additionalProperties": false
@@ -927,7 +927,7 @@
     "reloadOnChange": { "type": "boolean" },
     "env": {
       "type": ["object", "array"],
-      "description": "References only: literal values belong in `config`. A NAME matches ^[A-Za-z_][A-Za-z0-9_]*$ (an environment variable name); another name fails at the map's path. NAME: null is absent (ADR-0070), as in an entry's env (definitions.containerEnv).",
+      "description": "References only: literal values belong in `config`. A NAME matches ^[A-Za-z_][A-Za-z0-9_]*$ (an environment variable name); another name fails at the map's path. NAME: null is absent, as in an entry's env (definitions.containerEnv).",
       "patternProperties": { "^[A-Za-z_][A-Za-z0-9_]*$": { "if": { "not": { "type": "null" } }, "then": { "$ref": "#/definitions/envVar" } } },
       "additionalProperties": false
     },
@@ -948,16 +948,16 @@
       }
     },
     "replicas": { "type": "integer", "minimum": 0 },
-    "progressDeadlineSeconds": { "description": "Deployment only (spec.progressDeadlineSeconds): ignored on statefulset, cronjob and job, which have no progress deadline (ADR-0071). On a deployment, minReadySeconds must be lower.", "type": "integer", "minimum": 1 },
+    "progressDeadlineSeconds": { "description": "Deployment only (spec.progressDeadlineSeconds): ignored on statefulset, cronjob and job, which have no progress deadline. On a deployment, minReadySeconds must be lower.", "type": "integer", "minimum": 1 },
     "strategy": {
-      "description": "Deployment only (spec.strategy): ignored on statefulset, cronjob and job, its guards included (a statefulset's rollout is statefulset.updateStrategy, ADR-0071). null = the Kubernetes default (RollingUpdate, 25% surge, 25% unavailable).",
+      "description": "Deployment only (spec.strategy): ignored on statefulset, cronjob and job, its guards included (a statefulset's rollout is statefulset.updateStrategy). null = the Kubernetes default (RollingUpdate, 25% surge, 25% unavailable).",
       "type": ["object", "null"],
       "additionalProperties": false,
       "required": ["type"],
       "properties": {
         "type": { "enum": ["RollingUpdate", "Recreate"] },
         "rollingUpdate": {
-          "description": "null means absent (never rendered), and so does a null maxSurge or maxUnavailable (ADR-0070); a rollingUpdate next to Recreate is rejected by templates/validate.yaml, also one left empty by its nulls.",
+          "description": "null means absent (never rendered), and so does a null maxSurge or maxUnavailable; a rollingUpdate next to Recreate is rejected by templates/validate.yaml, also one left empty by its nulls.",
           "type": ["object", "null"], "additionalProperties": false,
           "properties": {
             "maxSurge": { "if": { "not": { "type": "null" } }, "then": { "$ref": "#/definitions/intOrPercent" } },
@@ -976,7 +976,7 @@
     "minReadySeconds": { "type": ["integer", "null"], "minimum": 0 },
     "revisionHistoryLimit": { "type": ["integer", "null"], "minimum": 0 },
     "statefulset": {
-      "description": "workload.type statefulset only (since 1.6.0, ADR-0071): every member optional (ADR-0064), null or absent = the Kubernetes default, and a null field is absent (ADR-0070); updateStrategy is always rendered, the default written out as {type: RollingUpdate, rollingUpdate: {partition: 0}} (and maxUnavailable: 1 when rendering for Kubernetes 1.37 or later, where the MaxUnavailableStatefulSet gate defaults on) so that Helm owns its keys and a switch to OnDelete takes one upgrade (maxUnavailable is a constant of the chart, not a value). templates/validate.yaml rejects a member that is set (not null, and not left empty by its nulls at every depth: {} and {rollingUpdate: {partition: null}} are not set) on another workload type and a rollingUpdate next to OnDelete (template guards, not an if here: an if on a key of this block holds vacuously when a --reuse-values upgrade lacks it).",
+      "description": "workload.type statefulset only (since 1.6.0): every member optional, null or absent = the Kubernetes default, and a null field is absent; updateStrategy is always rendered, the default written out as {type: RollingUpdate, rollingUpdate: {partition: 0}} (and maxUnavailable: 1 when rendering for Kubernetes 1.37 or later, where the MaxUnavailableStatefulSet gate defaults on) so that Helm owns its keys and a switch to OnDelete takes one upgrade (maxUnavailable is a constant of the chart, not a value). templates/validate.yaml rejects a member that is set (not null, and not left empty by its nulls at every depth: {} and {rollingUpdate: {partition: null}} are not set) on another workload type and a rollingUpdate next to OnDelete (template guards, not an if here: an if on a key of this block holds vacuously when a --reuse-values upgrade lacks it).",
       "type": ["object", "null"],
       "additionalProperties": false,
       "properties": {
@@ -1016,7 +1016,7 @@
       }
     },
     "probes": {
-      "description": "The main container's probes, the contract of a sidecar's (ADR-0059): {} and null are no probe; any other object is definitions.livenessProbe (startup, liveness) or readinessProbe.",
+      "description": "The main container's probes, the contract of a sidecar's: {} and null are no probe; any other object is definitions.livenessProbe (startup, liveness) or readinessProbe.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -1031,7 +1031,7 @@
       "required": ["enabled", "minReplicas", "maxReplicas", "targetCPUUtilizationPercentage"],
       "properties": {
         "enabled": { "type": "boolean" },
-        "kedaHandover": { "description": "Since 1.1.0; null is the default, false (ADR-0070: a --reuse-values upgrade from 1.0.x keeps a null an override sets).", "if": { "not": { "type": "null" } }, "then": { "type": "boolean" } },
+        "kedaHandover": { "description": "Since 1.1.0; null is the default, false (a --reuse-values upgrade from 1.0.x keeps a null an override sets).", "if": { "not": { "type": "null" } }, "then": { "type": "boolean" } },
         "minReplicas": { "type": "integer", "minimum": 1 },
         "maxReplicas": { "type": "integer", "minimum": 1 },
         "targetCPUUtilizationPercentage": { "type": "integer", "minimum": 1, "maximum": 100 },
@@ -1090,7 +1090,7 @@
     "preStopSleepSeconds": { "type": "integer", "minimum": 0 },
     "terminationGracePeriodSeconds": { "type": "integer", "minimum": 0 },
     "lifecycle": {
-      "description": "The main container's hooks (definitions.lifecycleHandler); a hook set to null is absent (ADR-0070).",
+      "description": "The main container's hooks (definitions.lifecycleHandler); a hook set to null is absent.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -1106,11 +1106,11 @@
         "parentRefs": { "type": "array", "items": { "$ref": "#/definitions/httpRouteParentRef" } },
         "hostnames": { "type": "array", "items": { "type": "string" } },
         "matches": { "type": "array", "items": { "$ref": "#/definitions/httpRouteMatch" } },
-        "rules": { "description": "Extra HTTPRoute rules (since 1.4.0), after the one matches makes; null is none (ADR-0070).", "if": { "not": { "type": "null" } }, "then": { "type": "array", "items": { "$ref": "#/definitions/httpRouteRule" } } }
+        "rules": { "description": "Extra HTTPRoute rules (since 1.4.0), after the one matches makes; null is none.", "if": { "not": { "type": "null" } }, "then": { "type": "array", "items": { "$ref": "#/definitions/httpRouteRule" } } }
       }
     },
     "grpcRoute": {
-      "description": "A Gateway API GRPCRoute to this component's Service (since 1.4.0). null, and a null enabled, parentRefs or hostnames, is the default (ADR-0070: a --reuse-values upgrade from 1.3.x or older keeps a null an override sets).",
+      "description": "A Gateway API GRPCRoute to this component's Service (since 1.4.0). null, and a null enabled, parentRefs or hostnames, is the default (a --reuse-values upgrade from 1.3.x or older keeps a null an override sets).",
       "if": { "not": { "type": "null" } },
       "then": {
         "type": "object",
@@ -1247,7 +1247,7 @@
                 "enabled": { "type": "boolean" },
                 "namespace": { "$ref": "#/definitions/namespaceName" },
                 "podSelector": {
-                  "description": "null: {k8s-app: kube-dns}. A map replaces it (it is not merged with it). A key set to null is absent (ADR-0070); a map whose every key is null selects {k8s-app: kube-dns}, as null does.",
+                  "description": "null: {k8s-app: kube-dns}. A map replaces it (it is not merged with it). A key set to null is absent; a map whose every key is null selects {k8s-app: kube-dns}, as null does.",
                   "type": ["object", "null"],
                   "minProperties": 1,
                   "additionalProperties": { "if": { "not": { "type": "null" } }, "then": { "type": "string" } }
@@ -1341,20 +1341,20 @@
     "commonLabels": { "$ref": "#/definitions/extraLabels" },
     "extraObjects": { "type": ["object", "null"], "additionalProperties": { "$ref": "#/definitions/extraObject" } },
     "commonAnnotations": {
-      "description": "The reserved keys of definitions.extraAnnotations, repeated (one schema: an allOf would add a line to its errors), and the two Reloader keys the chart computes on the Deployment or the StatefulSet (a common one would render the key twice). A key set to null is absent (ADR-0070).",
+      "description": "The reserved keys of definitions.extraAnnotations, repeated (one schema: an allOf would add a line to its errors), and the two Reloader keys the chart computes on the Deployment or the StatefulSet (a common one would render the key twice). A key set to null is absent.",
       "type": "object", "additionalProperties": { "if": { "not": { "type": "null" } }, "then": { "type": "string" } },
       "patternProperties": { "^helm\\.sh/hook": false, "^meta\\.helm\\.sh/": false },
       "properties": { "checksum/config-env": false, "checksum/config-files": false, "secret.reloader.stakater.com/reload": false, "configmap.reloader.stakater.com/reload": false }
     },
     "podSecurityContext": { "type": "object" },
     "securityContext": { "type": "object" },
-    "nodeSelector": { "description": "A key set to null is absent (ADR-0070).", "type": "object", "additionalProperties": { "if": { "not": { "type": "null" } }, "then": { "type": "string" } } },
+    "nodeSelector": { "description": "A key set to null is absent.", "type": "object", "additionalProperties": { "if": { "not": { "type": "null" } }, "then": { "type": "string" } } },
     "tolerations": { "type": "array", "items": { "type": "object" } },
     "affinity": { "type": "object" },
     "priorityClassName": { "type": ["string", "null"], "minLength": 1 },
     "runtimeClassName": { "type": ["string", "null"], "minLength": 1 },
     "dnsConfig": {
-      "description": "The pod's dnsConfig; a null field is absent (ADR-0070), and a dnsConfig left empty is not rendered. An item of options is taken as written.",
+      "description": "The pod's dnsConfig; a null field is absent, and a dnsConfig left empty is not rendered. An item of options is taken as written.",
       "type": ["object", "null"],
       "additionalProperties": false,
       "properties": {

@@ -796,7 +796,7 @@ Every message is prefixed with "chart-base[<component>]:".
 {{- else if eq $reason "endpoints" -}}
 {{- include "chart-base.fail" (list $ (printf "%s wires a Service's backends by hand, which chart-base does not render: render it in the umbrella's own templates, %s" $what $then)) -}}
 {{- else if eq $reason "secret" -}}
-{{- include "chart-base.fail" (list $ (printf "%s is a Secret, whose data would sit in the values in plain text (ADR-0004): deliver it with externalSecret, or as an extra ExternalSecret (external-secrets.io/v1), %s" $what $then)) -}}
+{{- include "chart-base.fail" (list $ (printf "%s is a Secret, whose data would sit in the values in plain text: deliver it with externalSecret, or as an extra ExternalSecret (external-secrets.io/v1), %s" $what $then)) -}}
 {{- else if eq $reason "cluster" -}}
 {{- include "chart-base.fail" (list $ (printf "%s is a cluster-scoped kind, and an extra object is installed in the release namespace (a cluster-wide name collides across namespaces, and a namespace's deployer cannot own it): render it in the umbrella's own templates or the platform's, %s" $what $then)) -}}
 {{- end -}}
