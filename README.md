@@ -6,7 +6,7 @@
 [![CI](https://github.com/jellalshadows/chart-base/actions/workflows/ci.yaml/badge.svg)](https://github.com/jellalshadows/chart-base/actions/workflows/ci.yaml)
 [![Release](https://github.com/jellalshadows/chart-base/actions/workflows/release.yaml/badge.svg)](https://github.com/jellalshadows/chart-base/actions/workflows/release.yaml)
 [![Latest release](https://img.shields.io/github/v/release/jellalshadows/chart-base?label=chart)](https://github.com/jellalshadows/chart-base/releases/latest)
-[![Signed with cosign](https://img.shields.io/badge/releases-signed%20with%20cosign-2ea44f)](#versioning-and-releases)
+[![Signed with cosign](https://img.shields.io/badge/releases-signed%20with%20cosign-2ea44f)](#quality-and-releases)
 [![License](https://img.shields.io/github/license/jellalshadows/chart-base)](https://github.com/jellalshadows/chart-base/blob/main/LICENSE)
 
 Generic Helm chart for any workload, consumed as an aliased dependency.
@@ -14,10 +14,12 @@ Generic Helm chart for any workload, consumed as an aliased dependency.
 A platform with many services tends to grow one Helm chart per service, each copied from the last. The copies drift:
 one has no PodDisruptionBudget, another runs as root, a third changes a selector label and its next upgrade fails.
 `chart-base` replaces them with **one** chart, at **one** version, that deploys **any** workload: an HTTP API, a
-worker without a Service, a StatefulSet with a claim per pod, a CronJob or a Job. A business-domain umbrella chart
-declares it once per component, each under its own `alias`. Services set values; they never write templates.
+worker, a StatefulSet, a CronJob or a Job. A business-domain umbrella chart declares it once per component, each under
+its own `alias`. Services set values; they never write templates.
 
-## How it fits together
+[Quick start](#quick-start) · [What it renders](#what-it-renders) · [Recipes](#recipes) ·
+[How it compares](#how-it-compares) · [Quality and releases](#quality-and-releases) ·
+[Rules for consumers](#rules-for-consumers) · [Values](#values)
 
 ```mermaid
 flowchart LR
@@ -39,52 +41,29 @@ flowchart LR
 ```
 
 Every alias uses the same chart version, and every object is named `<release>-<alias>`. Given only an image and its
-resources, as in the [Quick start](#quick-start), each alias renders those four objects, hardened. Everything else is
-opt-in, each behind its own values key: autoscaling (HPA or KEDA), HTTPRoute, GRPCRoute, Ingress, NetworkPolicy,
-ExternalSecret, Prometheus monitoring and RBAC. `workload.type` swaps the Deployment for a StatefulSet, a CronJob or a
-Job.
+resources, each alias renders those four objects, hardened. Everything else is opt-in, each behind its own values key
+([what it renders](#what-it-renders)).
 
 ## What this project shows
 
-- **A compatibility contract that CI enforces.** Since 1.0.0, a value that renders on one release renders the same on
+- **A compatibility contract that CI enforces.** Since 1.0.0, values that render on one release render the same on
   every later 1.x release. CI fails a pull request that removes or renames a values key without marking it breaking,
-  and checks that a `--reuse-values` upgrade from 1.0.0 or from the previous release renders like a fresh install
-  ([ADR-0058](https://github.com/jellalshadows/chart-base/blob/main/docs/adr/0058-the-1-0-contract-and-how-it-stays-frozen.md),
-  [how 1.x kept it](https://github.com/jellalshadows/chart-base/blob/main/docs/case-study-1.x.md)).
+  and checks that a `--reuse-values` upgrade from 1.0.0 or from the previous release renders like a fresh install.
 - **A signed supply chain.** Every release is signed keyless with cosign and carries build provenance from its GitHub
-  workflow. A published version is never overwritten ([how to verify a release](#versioning-and-releases)).
+  workflow. A published version is never overwritten ([verify a release](#verify-a-release)).
 - **Secure defaults.** Given only an image and its resource requests, pods pass Pod Security `restricted`: UID 65532,
   a read-only root filesystem, every capability dropped, `RuntimeDefault` seccomp, no ServiceAccount token, and a
   PodDisruptionBudget.
-- **Tests at every level.** 1,700+ helm-unittest cases, kubeconform on Kubernetes 1.33 and 1.37, Helm 3.22 and 4.3,
-  and an end-to-end install on kind in a namespace that enforces `restricted`
-  ([testing guide](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/testing.md)).
+- **Tests at every level.** 1,700+ helm-unittest cases, kubeconform on Kubernetes 1.33 and 1.37, lint on Helm 3.22 and
+  4.3, and an end-to-end install on kind in namespaces that enforce `restricted`.
 - **A real consumer.** [domain-boutique](https://github.com/jellalshadows/domain-boutique) deploys Google's Online
   Boutique as 13 aliases of chart-base with helmfile. Its CI places an order through the storefront on kind.
-- **Decisions on record.** Over 70 ADRs, and
-  [the ten decisions that shape the chart](https://github.com/jellalshadows/chart-base/blob/main/docs/decisions.md) on
-  one page.
 
 [![domain-boutique deploying on kind: helmfile -e ci sync, the 13 pods running as UID 65532 with RuntimeDefault
 seccomp, then the storefront, an order and both ExternalSecrets checked](https://github.com/jellalshadows/domain-boutique/raw/main/docs/assets/e2e-on-kind.gif)](https://github.com/jellalshadows/domain-boutique)
 
 *domain-boutique's end-to-end check on kind, a real run sped up 2×: 13 chart-base aliases deployed with helmfile,
 then the storefront, a cart in Redis and an order placed through it.*
-
-Using the chart? Start at the [Quick start](#quick-start). The rest of this page is the reference.
-
-## Contents
-
-- [Quick start](#quick-start)
-- [Recipes](#recipes)
-- [Values](#values)
-- [Design decisions](#design-decisions)
-- [How it compares](#how-it-compares)
-- [Versioning and releases](#versioning-and-releases)
-- [Rules for consumers](#rules-for-consumers)
-- [Development](#development)
-- [Documentation](#documentation)
-- [License](#license)
 
 ## Quick start
 
@@ -114,25 +93,16 @@ dependencies:
 ```
 
 ```yaml
-# vending/values.yaml — every component is configured under its alias
+# vending/values.yaml: every component is configured under its alias
 sales:
-  image:
-    repository: ghcr.io/acme/sales
-    tag: "1.4.2"
-  resources:
-    requests: {cpu: 250m, memory: 512Mi}
+  image: {repository: ghcr.io/acme/sales, tag: "1.4.2"}
+  resources: {requests: {cpu: 250m, memory: 512Mi}}
 machines:
-  image:
-    repository: ghcr.io/acme/machines
-    tag: "2.0.1"
-  resources:
-    requests: {cpu: 100m, memory: 256Mi}
+  image: {repository: ghcr.io/acme/machines, tag: "2.0.1"}
+  resources: {requests: {cpu: 100m, memory: 256Mi}}
 front-web:
-  image:
-    repository: ghcr.io/acme/front-web
-    tag: "1.0.0"
-  resources:
-    requests: {cpu: 100m, memory: 256Mi}
+  image: {repository: ghcr.io/acme/front-web, tag: "1.0.0"}
+  resources: {requests: {cpu: 100m, memory: 256Mi}}
 ```
 
 ```bash
@@ -140,18 +110,51 @@ helm dependency update vending/     # no `helm repo add` needed for OCI
 helm template vending vending/      # renders vending-sales, vending-machines, vending-front-web
 ```
 
-Every resource is named `<release>-<alias>` (e.g. `vending-sales`).
+## What it renders
+
+✅ by default · ➕ opt-in · — not rendered for that workload type
+
+| Object | Deployment, StatefulSet | CronJob, Job | Values key |
+|---|:---:|:---:|---|
+| The workload | ✅ | ✅ | `workload.type` |
+| Service, one port per `ports` entry | ✅ | — | `service.enabled` |
+| ServiceAccount, token not mounted | ✅ | ✅ | `serviceAccount.create` |
+| PodDisruptionBudget, `maxUnavailable: 1` | ✅ | — | `pdb.enabled` |
+| ConfigMaps for variables and files | ➕ | ➕ | `config`, `configFiles.files` |
+| ExternalSecret (External Secrets Operator) | ➕ | ➕ | `externalSecret.enabled` |
+| HorizontalPodAutoscaler or KEDA ScaledObject | ➕ | — | `autoscaling.enabled` or `keda.enabled` |
+| HTTPRoute, GRPCRoute, Ingress | ➕ | — | `httpRoute.enabled`, `grpcRoute.enabled`, `ingress.enabled` |
+| ServiceMonitor, or a PodMonitor without a Service | ➕ | — | `metrics.enabled` |
+| PrometheusRule | ➕ | ➕ | `prometheusRule.enabled` |
+| NetworkPolicy | ➕ | ➕ | `networkPolicy.enabled` |
+| Role and RoleBindings | ➕ | ➕ | `rbac.rules`, `rbac.clusterRoles` |
+| Objects the chart does not offer, named `<release>-<alias>.<key>` | ➕ | ➕ | `extraObjects` |
+
+`workload.type` picks the workload:
+
+| `workload.type` | Renders | What to know |
+|---|---|---|
+| `deployment` (default) | Deployment | An API or a worker; a `preStop` sleep and zone and hostname spread by default |
+| `statefulset` (since 1.6.0) | StatefulSet | The same defaults, a headless Service, and a claim per pod from a `volumeClaimTemplate` volume |
+| `cronjob` | CronJob | `cronjob.schedule` is required; `cronjob.timeZone` is optional |
+| `job` | Job, as a Helm hook | `job.phase`: `pre-deploy` (the default) or `post-deploy` |
 
 ## Recipes
 
-### HTTP API (Spring Boot) with HTTPRoute, ExternalSecret and application.yaml
+Five common shapes, each the values of an umbrella like the one above. CI renders every block of this section and
+validates it with kubeconform on Kubernetes 1.33 and 1.37.
+
+### HTTP API (Spring Boot) with HTTPRoute and ExternalSecret
+
+Variables in a ConfigMap, an `application.yaml` mounted at `/config`, a database password from a secret manager, an
+HPA and a route on a shared Gateway.
+
+<details><summary>Values</summary>
 
 ```yaml
 sales:
   image: {repository: ghcr.io/acme/sales, tag: "1.4.2"}
-  resources:
-    requests: {cpu: 250m, memory: 512Mi}
-    limits: {memory: 1Gi}
+  resources: {requests: {cpu: 250m, memory: 512Mi}, limits: {memory: 1Gi}}
   config:                                   # env vars -> ConfigMap vending-sales-env -> envFrom
     SPRING_PROFILES_ACTIVE: prod
     SPRING_CONFIG_ADDITIONAL_LOCATION: "optional:file:/config/"
@@ -165,478 +168,35 @@ sales:
   externalSecret:                           # ESO -> Secret vending-sales-secrets -> envFrom
     enabled: true
     secretStoreRef: {kind: ClusterSecretStore, name: gcp-sm}
-    data:
-      DB_PASSWORD: {key: sales-db-password}
+    data: {DB_PASSWORD: {key: sales-db-password}}
   probes:
-    readiness:
-      httpGet: {path: /actuator/health/readiness, port: http}
-    liveness:
-      httpGet: {path: /actuator/health/liveness, port: http}
-  autoscaling:
-    enabled: true
+    readiness: {httpGet: {path: /actuator/health/readiness, port: http}}
+    liveness: {httpGet: {path: /actuator/health/liveness, port: http}}
+  autoscaling: {enabled: true}              # an HPA: 2 to 10 pods at 80% of the CPU request
   httpRoute:
     enabled: true
     parentRefs: [{name: platform-gw, namespace: gateway, sectionName: https}]
     hostnames: [sales.example.com]
 ```
 
-`spring.config.additional-location` adds `/config/` on top of the `application.yaml` packaged in the jar
-and **overrides** it; it must arrive as an environment variable, and directories end with `/`
-([Spring Boot docs](https://docs.spring.io/spring-boot/reference/features/external-config.html)).
 Never put secret values in `configFiles`: use `${VAR}` placeholders fed by `externalSecret`.
 
-### Secrets from a secret manager: a JSON secret, a connection string, a certificate as a file
-
-A JSON secret whose members all become keys of the component's Secret, renamed into variable names by a `rewrite`,
-and a connection string that External Secrets renders from them:
-
-```yaml
-billing:
-  image: {repository: ghcr.io/acme/billing, tag: "3.0.0"}
-  resources:
-    requests: {cpu: 100m, memory: 256Mi}
-  externalSecret:
-    enabled: true
-    secretStoreRef: {kind: ClusterSecretStore, name: gcp-sm}
-    data:
-      DB_PASSWORD: {key: billing-db, property: password}
-    dataFrom:                              # every member of the JSON secret billing-api is a key
-      - extract: {key: billing-api}
-        rewrite:
-          - transform: {template: '{{ .value | upper | replace "-" "_" }}'}   # api-key -> API_KEY
-    template:
-      data:                                # added to the keys above (mergePolicy: Merge, the default)
-        DATABASE_URL: 'postgres://billing:{{ .DB_PASSWORD }}@db:5432/billing'
-```
-
-A `regexp` rewrite adds a prefix instead (`{source: "^(.*)$", target: "BILLING_$1"}`). Write a template quoted, never
-with `--set`; in a helmfile `.gotmpl` values file, escape it as the values table shows for
-`externalSecret.template.data`. The precedence of the keys and overlays of `dataFrom` are in the
-[consuming guide](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/consuming.md#secrets-from-external-secrets).
-
-A certificate as files next to variables: the Secret is mounted, not injected, and each variable references one key:
-
-```yaml
-gateway-client:
-  image: {repository: ghcr.io/acme/gateway-client, tag: "1.2.0"}
-  resources:
-    requests: {cpu: 100m, memory: 128Mi}
-  externalSecret:
-    enabled: true
-    secretStoreRef: {kind: ClusterSecretStore, name: gcp-sm}
-    envFrom: false                         # not injected whole: tls.crt is no variable name
-    data:
-      tls.crt: {key: partner-mtls, property: cert}
-      tls.key: {key: partner-mtls, property: key}
-      API_TOKEN: {key: partner-api-token}
-    mountPath: /etc/partner                # read-only, the volume external-secret
-    items:
-      - {key: tls.crt, path: tls/tls.crt}
-      - {key: tls.key, path: tls/tls.key, mode: 0400}
-  env:
-    PARTNER_TOKEN: {valueFrom: {externalSecretKeyRef: {key: API_TOKEN}}}   # a secretKeyRef on <fullname>-secrets
-```
-
-`items` lists the files; while the chart knows every key of the Secret, an `items` or `externalSecretKeyRef` key that
-the Secret does not have fails the render. A rotation still restarts the pods through Reloader while `reloadOnChange`
-is true.
-
-### Operator-created Secrets and pod metadata (CloudNativePG, Strimzi, OpenTelemetry)
-
-```yaml
-orders:
-  image: {repository: ghcr.io/acme/orders, tag: "3.1.0"}
-  resources:
-    requests: {cpu: 250m, memory: 512Mi}
-    limits: {memory: 1Gi}
-  env:                                      # references only: literal values belong in `config`
-    DB_PASSWORD:                            # Secret created by CloudNativePG, referenced by name
-      valueFrom: {secretKeyRef: {name: orders-db-app, key: password}}
-    KAFKA_PASSWORD:                         # Secret created by Strimzi for a KafkaUser
-      valueFrom: {secretKeyRef: {name: orders-kafka-user, key: password}}
-    OTEL_SERVICE_NAME:                      # downward API
-      valueFrom: {fieldRef: {fieldPath: "metadata.labels['app.kubernetes.io/name']"}}
-    K8S_POD_NAME:
-      valueFrom: {fieldRef: {fieldPath: metadata.name}}
-    GOMEMLIMIT_MB:                          # resourceFieldRef (e.g. to size a runtime's heap)
-      valueFrom: {resourceFieldRef: {resource: limits.memory, divisor: 1Mi}}
-  envFrom:                                  # an existing ConfigMap injected whole
-    - configMapRef: {name: platform-endpoints}  # a ConfigMap shared by the platform
-      prefix: PLATFORM_
-  podAnnotations:                           # the service name that Kubernetes-aware OpenTelemetry tooling reads
-    resource.opentelemetry.io/service.name: orders
-```
-
-`reloadOnChange` (default `true`) lists `orders-db-app`, `orders-kafka-user` and `platform-endpoints` in the
-Deployment's Reloader annotations, so a rotated password or an edited ConfigMap restarts the pods
-([consuming guide](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/consuming.md#secrets-created-by-operators)).
-
-**OpenTelemetry service identity.** Tooling that follows OpenTelemetry's
-[Kubernetes attributes guide](https://opentelemetry.io/docs/specs/semconv/non-normative/k8s-attributes/) takes
-`service.name` from the pod annotation `resource.opentelemetry.io/service.name`, then from the label
-`app.kubernetes.io/instance`, which chart-base sets to the release name for every alias: without the annotation, every
-component is named after the release. `service.version` comes from `resource.opentelemetry.io/service.version`, then
-`app.kubernetes.io/version`, the image tag. The chart renders neither annotation: set them in `podAnnotations`.
-
-### A Secret on the command line, and an image pinned by digest (Redis)
-
-A program that takes a secret only as a flag (Redis' `--requirepass`) reads it from a variable: the kubelet expands
-`$(NAME)` in `command` and `args` from the container's environment, so the values never hold the secret:
-
-```yaml
-cache:
-  image:
-    repository: docker.io/library/redis
-    tag: 8.10.3-alpine                      # the version label reads the tag: keep it the version the digest pins
-    digest: sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537   # wins over the tag
-  args: ["--requirepass", "$(REDIS_PASSWORD)"]   # expanded by the kubelet, not by the chart or a shell
-  ports: [{name: redis, containerPort: 6379}]
-  resources:
-    requests: {cpu: 50m, memory: 128Mi}
-  externalSecret:
-    enabled: true
-    secretStoreRef: {kind: ClusterSecretStore, name: gcp-sm}
-    envFrom: false                          # one key at a time, below
-    data:
-      REDIS_PASSWORD: {key: cache-redis-password}
-  env:
-    REDIS_PASSWORD: {valueFrom: {externalSecretKeyRef: {key: REDIS_PASSWORD}}}   # a secretKeyRef on vending-cache-secrets
-  probes:
-    readiness: {tcpSocket: {port: redis}}
-  volumes:
-    data: {type: emptyDir, mountPath: /data}   # the root filesystem is read-only
-```
-
-Define the variable in `env` (a `secretKeyRef` on any Secret works too). A `$(NAME)` that no variable defines stays
-as written, and `$$(NAME)` gives the literal `$(NAME)`. The expanded value is visible to whoever can list the node's
-processes: prefer a file or a variable when the program accepts one.
-
-**The version label under a digest.** `app.kubernetes.io/version` is the tag even when the digest pins the image, so
-write the version-shaped tag of the build the digest pins (`8.10.3-alpine`), never a floating one such as `alpine`.
-
-### Zero-downtime rollouts at any replica count
-
-```yaml
-payments:
-  image: {repository: ghcr.io/acme/payments, tag: "2.3.0"}
-  resources:
-    requests: {cpu: 250m, memory: 512Mi}
-  replicas: 2
-  strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxSurge: 1                           # start one new pod first...
-      maxUnavailable: 0                     # ...and remove an old one only when the new one is available
-  minReadySeconds: 10                       # available = Ready for 10 s without a container crash
-  probes:
-    readiness:                              # without it, a pod is Ready as soon as its container starts
-      httpGet: {path: /ready, port: http}
-```
-
-With `maxUnavailable: 0` a rollout never removes a pod before its replacement is available; Kubernetes' default (25%
-each) lets pods go first from 4 replicas on, for example after the HPA scales up. `maxSurge` and `maxUnavailable` both
-0 fail the render, and so does a `minReadySeconds` that is not lower than `progressDeadlineSeconds`.
-
-### Prometheus monitoring (kube-prometheus-stack)
-
-```yaml
-payments:
-  image: {repository: ghcr.io/acme/payments, tag: "2.3.0"}
-  resources:
-    requests: {cpu: 250m, memory: 512Mi}
-  ports:
-    - name: http
-      containerPort: 8080
-    - name: metrics                         # the metrics on their own port
-      containerPort: 9090
-  metrics:
-    enabled: true                           # a ServiceMonitor: the component has a Service
-    port: metrics                           # the NAME of an entry in ports
-    interval: 30s
-    labels:
-      release: kube-prometheus-stack        # the release name of YOUR kube-prometheus-stack
-  prometheusRule:
-    enabled: true
-    labels:
-      release: kube-prometheus-stack
-    groups:
-      - name: payments
-        rules:
-          - alert: PaymentsTargetDown
-            expr: up{job="vending-payments"} == 0   # job = the Service name
-            for: 5m
-            labels: {severity: critical}
-            annotations:
-              summary: A payments target has failed its scrapes for 5 minutes
-```
-
-`metrics` renders a ServiceMonitor on the Service port named `metrics`, or for a worker without a Service a PodMonitor,
-which needs the port in `ports`. **kube-prometheus-stack only selects labelled objects:** with its default values
-(chart version 91.8.2) it ignores monitors and rules without `release: <its release name>`. Set the label as above, or
-set `serviceMonitorSelectorNilUsesHelmValues`, `podMonitorSelectorNilUsesHelmValues` and
-`ruleSelectorNilUsesHelmValues` to `false` under its `prometheus.prometheusSpec`. `metrics` is for Deployments and
-StatefulSets, `prometheusRule` for every workload type; the chart checks the rules' structure, not their PromQL.
-
-### Zero-trust inside a domain umbrella (NetworkPolicy)
-
-```yaml
-api:
-  image: {repository: ghcr.io/acme/sales, tag: "1.4.2"}
-  resources:
-    requests: {cpu: 250m, memory: 512Mi}
-  ports:
-    - name: http
-      containerPort: 8080
-    - name: metrics
-      containerPort: 9090
-  httpRoute:
-    enabled: true
-    parentRefs: [{name: platform-gw, namespace: gateway}]
-  metrics: {enabled: true, port: metrics}
-  networkPolicy:
-    enabled: true
-    ingress:
-      fromComponents: [worker]              # the worker's pods, to every entry of ports (by name)
-      fromNamespaces: [envoy-gateway-system]   # where the Gateway's proxy pods run (required with httpRoute)
-      metricsFromNamespaces: [monitoring]   # Prometheus, to the metrics port only (required with metrics)
-worker:
-  image: {repository: ghcr.io/acme/sales, tag: "1.4.2"}
-  args: ["--mode=consumer"]
-  ports: []
-  service: {enabled: false}
-  resources:
-    requests: {cpu: 100m, memory: 256Mi}
-  networkPolicy:
-    enabled: true                           # no ingress source: nothing reaches it but its node
-    egress:
-      enabled: true                         # the cluster DNS and the destinations below, nothing else
-      toComponents: [api]
-      toCIDRs:
-        - cidr: 10.20.0.0/16                # the Kafka brokers, outside the cluster
-          ports: [{port: 9092}]
-```
-
-Each component gets one NetworkPolicy (`vending-api`, `vending-worker`) that selects its own pods; `fromComponents` and
-`toComponents` name siblings by alias. With Envoy Gateway's default mode, `fromNamespaces` is the namespace Envoy
-Gateway is installed in, not the Gateway's (`gateway` above). `egress.enabled` allows DNS to the `kube-system` pods
-labelled `k8s-app: kube-dns` on port 53; on OpenShift, set `egress.dns.namespace: openshift-dns`,
-`egress.dns.podSelector: {dns.operator.openshift.io/daemonset-dns: default}` (it replaces the default selector) and
-`egress.dns.ports: [{port: 5353, protocol: UDP}, {port: 5353, protocol: TCP}]` (an entry without its protocol is TCP
-only). With NodeLocal DNSCache, list in `egress.dns.cidrs` the address the pods query: `169.254.20.10/32` when the
-kubelet's `clusterDNS` is the NodeLocal address (kube-proxy IPVS mode), the kube-dns Service ClusterIP `/32` in
-iptables mode, nothing on GKE with Dataplane V2. A component that calls the Kubernetes API lists the API server's
-endpoint IPs and port in `toCIDRs`, matched after DNAT (kubeadm listens on 6443, not 443:
-`kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes`). **The CNI must enforce
-NetworkPolicy**; traffic a standard NetworkPolicy cannot select (Cilium's Ingress and Gateway API) and the other rules
-are in the [consuming guide](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/consuming.md#rules). A
-namespace default-deny is the platform's; under one like this, a component without `egress.enabled` opens no connection:
-
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: default-deny
-spec:
-  podSelector: {}
-  policyTypes: [Ingress, Egress]
-```
-
-### A component that calls the Kubernetes API (leader election with leases)
-
-```yaml
-scheduler:
-  image: {repository: ghcr.io/acme/scheduler, tag: "1.2.0"}
-  resources:
-    requests: {cpu: 100m, memory: 256Mi}
-  serviceAccount:
-    automountToken: true                    # the token its API calls use (these rules require it)
-  rbac:
-    rules:
-      - apiGroups: [coordination.k8s.io]    # leader election
-        resources: [leases]
-        verbs: [get, list, watch, create, update, patch]
-      - apiGroups: [""]                     # "" is the core group
-        resources: [configmaps]
-        resourceNames: [vending-scheduler-state]
-        verbs: [get, update]
-    clusterRoles: [view]                    # read most objects of the namespace (not Secrets)
-```
-
-The chart renders a Role `vending-scheduler` with these rules and a RoleBinding to it, and a RoleBinding
-`vending-scheduler.view` to the existing ClusterRole `view`, all for the ServiceAccount `vending-scheduler` in the
-release namespace. The render fails on a `*`, a verb that is not a standard one, `nonResourceURLs`, the ClusterRole
-`cluster-admin`, and a verb that `resourceNames` keeps from applying (`deletecollection`; `create` on a resource when
-its rule grants neither `patch` nor `update`). **Whoever runs the deploy must hold every permission it grants**; the
-other RBAC rules are in the
-[consuming guide](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/consuming.md#rules).
-
-### An existing ServiceAccount with a cloud identity (EKS IRSA, GKE and Azure Workload Identity)
-
-```yaml
-reports:
-  image: {repository: ghcr.io/acme/reports, tag: "2.1.0"}
-  resources:
-    requests: {cpu: 100m, memory: 256Mi}
-  serviceAccount:
-    create: false
-    name: reports-s3                        # the platform team's, annotated with eks.amazonaws.com/role-arn
-```
-
-The pods run as `reports-s3`, which the chart does not create. The identity needs no `automountToken`: EKS IRSA and
-Pod Identity and Azure Workload Identity inject a token of their own, and GKE Workload Identity's metadata server
-requests one. Azure mutates only pods labelled `azure.workload.identity/use: "true"`: set it in `podLabels`, quoted. On
-GKE Standard, `nodeSelector: {iam.gke.io/gke-metadata-server-enabled: "true"}` keeps the pods on node pools with
-Workload Identity (Autopilot rejects this selector). A change to the ServiceAccount's annotations reaches only new
-pods: restart the Deployment. With `networkPolicy.egress.enabled`, allow in `toCIDRs` EKS Pod Identity's agent
-(`169.254.170.23`, IPv6 `fd00:ec2::23`, port 80) or, on GKE, `169.254.169.252/32` on port 988 and, with Dataplane V2,
-`169.254.169.254/32` on port 80; IRSA and Azure call AWS STS and Microsoft Entra ID, outside the cluster. What an
-existing ServiceAccount must be and brings is in the
-[consuming guide](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/consuming.md#rules).
-
-### A cache, a mounted certificate and a scratch disk (volumes)
-
-Each entry of `volumes` is one volume and its mount in the main container
-([ADR-0049](https://github.com/jellalshadows/chart-base/blob/main/docs/adr/0049-volumes-are-a-map-of-typed-entries-mounted-in-the-main-container.md)):
-
-```yaml
-reports:
-  image: {repository: ghcr.io/acme/reports, tag: "3.1.0"}
-  resources:
-    requests: {cpu: 250m, memory: 512Mi}
-    limits: {memory: 1Gi}
-  volumes:
-    cache: {type: emptyDir, mountPath: /tmp/cache, medium: Memory, sizeLimit: 256Mi}   # counts against the memory limit
-    certs: {type: secret, mountPath: /etc/reports/tls, secretName: reports-tls}       # read-only; a rotation restarts the pods
-    scratch: {type: ephemeral, mountPath: /scratch, size: 10Gi}                       # one claim per pod, deleted with it
-```
-
-An overlay changes the type of a volume that the umbrella defines by setting the previous type's fields to `null`
-(here, production moves the cache from memory to a claim per pod), and removes a volume with `<name>: null`:
-
-```yaml
-# values-production.yaml
-reports:
-  volumes:
-    cache: {type: ephemeral, size: 20Gi, medium: null, sizeLimit: null}
-```
-
-An existing claim declares its access mode in `claimAccessMode`. On a Deployment, a `ReadWriteOnce` claim (the
-default) needs one pod at a time ([ADR-0050](https://github.com/jellalshadows/chart-base/blob/main/docs/adr/0050-existing-claim-on-a-deployment-and-strategy-rollingupdate-null.md)):
-
-```yaml
-reports-archive:
-  image: {repository: ghcr.io/acme/reports, tag: "3.1.0"}
-  resources:
-    requests: {cpu: 100m, memory: 256Mi}
-  volumes:
-    data: {type: persistentVolumeClaim, mountPath: /data, claimName: reports-data}
-  strategy: {type: Recreate}   # an existing Deployment on Helm 4: {type: RollingUpdate, rollingUpdate: {maxSurge: 0, maxUnavailable: 1}}
-```
-
-### Sidecars and init containers (a database proxy, a migration, a log shipper)
-
-`initContainers` and `sidecars` are maps keyed by the container name, rendered in one start order
-([ADR-0051](https://github.com/jellalshadows/chart-base/blob/main/docs/adr/0051-init-containers-and-sidecars-are-two-maps-in-one-start-order.md)):
-
-```yaml
-sales:
-  image: {repository: ghcr.io/acme/sales, tag: "1.4.0"}
-  resources:
-    requests: {cpu: 250m, memory: 512Mi}
-  volumes:
-    logs: {type: emptyDir, mountPath: /var/log/app}           # the main container writes its logs here
-  sidecars:
-    db-proxy:
-      image: {repository: gcr.io/cloud-sql-connectors/cloud-sql-proxy, tag: "2.26.0"}
-      args: ["--http-address=0.0.0.0", "--health-check", "--exit-zero-on-sigterm", "acme:europe-west1:sales"]
-      order: -10                   # before the init containers (default 0): migrate needs the proxy
-      resources: {requests: {cpu: 100m, memory: 128Mi}}
-      ports: [{name: proxy-health, containerPort: 9090}]      # pod-internal: the targets of its own probes
-      probes:
-        startup: {httpGet: {path: /startup, port: proxy-health}, periodSeconds: 1, failureThreshold: 60}
-        liveness: {httpGet: {path: /liveness, port: proxy-health}}
-    shipper:
-      image: {repository: fluent/fluent-bit, tag: "5.1.3"}
-      resources: {requests: {cpu: 20m, memory: 32Mi}}
-      volumeMounts:
-        logs: {mountPath: /var/log/app, readOnly: true}        # reads what the main container writes
-        tmp: {mountPath: /tmp}                                 # the chart's tmp, shared with the main container
-  initContainers:
-    migrate:
-      image: {repository: ghcr.io/acme/sales, tag: "1.4.0"}
-      command: ["/app/migrate", "up"]
-      inheritEnv: true             # exactly the main container's envFrom and env
-      resources: {requests: {cpu: 50m, memory: 64Mi}}
-```
-
-The containers start in this order: `db-proxy` (order -10), `migrate` (0), `shipper` (1000, a sidecar's default),
-then the main container. The next container starts once a sidecar has started, so a sidecar that another container
-needs has a `startupProbe`, and its health server listens on `0.0.0.0` because the kubelet probes the pod IP. Each
-container starts from the chart's hardened security context and takes nothing else from the main container but what
-`inheritEnv` and `volumeMounts` ask for; what the pod shares, and the batch case, are in the
-[consuming guide](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/consuming.md#init-containers-and-sidecars).
-
-### A fronting proxy (a sidecar that serves the component's port)
-
-A proxy in front of the application serves the port that the Service, the route and the NetworkPolicy use, so that
-port is the component's `ports` entry; the application's own port is NOT in `ports`:
-
-```yaml
-orders:
-  image: {repository: ghcr.io/acme/orders, tag: "2.0.0"}
-  resources:
-    requests: {cpu: 100m, memory: 256Mi}
-  ports:
-    - {name: http, containerPort: 8443}                       # served by the proxy
-  probes:
-    readiness: {httpGet: {path: /healthz, port: 8080}}        # the application's port, by number
-  sidecars:
-    proxy:
-      image: {repository: ghcr.io/acme/auth-proxy, tag: "1.2.0"}
-      resources: {requests: {cpu: 50m, memory: 64Mi}}
-      probes:
-        startup: {tcpSocket: {port: 8443}}                     # by number: ports already declares 8443
-  networkPolicy:
-    enabled: true                                             # REQUIRED: it opens only the entries of ports
-    ingress:
-      fromComponents: [web]
-```
-
-Leaving the application's port out of `ports` does not close it: any pod could reach `<pod IP>:8080` and bypass the
-proxy. `networkPolicy.enabled: true` closes it, or an application that listens on 127.0.0.1 only (its probes then use
-`exec`); `metrics.port` on the application's port would open it again. The proxy listens on `0.0.0.0`, or the Service
-cannot reach it. A probe by name resolves among the probed container's own ports, hence the numbers. The kind e2e
-installs this shape.
-
-### Worker (e.g. a Kafka consumer)
-
-```yaml
-machines-consumer:
-  image: {repository: ghcr.io/acme/machines, tag: "2.0.1"}
-  args: ["--mode=consumer"]
-  ports: []
-  service:
-    enabled: false
-  resources:
-    requests: {cpu: 100m, memory: 256Mi}
-```
+</details>
 
 ### A worker scaled by its queue (KEDA, scale to zero)
 
-A RabbitMQ consumer that runs while its queue holds messages and has no pod otherwise
-([ADR-0056](https://github.com/jellalshadows/chart-base/blob/main/docs/adr/0056-keda-scaledobject-a-curated-block-with-a-triggers-map.md)).
-KEDA reads the broker's URL from the main container's environment (`hostFromEnv`), here the component's Secret,
-injected whole:
+A RabbitMQ consumer that runs while its queue holds messages and has no pod otherwise. KEDA reads the broker's URL
+from the main container's environment (`hostFromEnv`), here the component's Secret.
+
+<details><summary>Values</summary>
 
 ```yaml
 orders-consumer:
   image: {repository: ghcr.io/acme/orders, tag: "2.4.0"}
   args: ["--mode=consumer"]
   ports: []
-  service:
-    enabled: false
-  resources:
-    requests: {cpu: 100m, memory: 256Mi}
+  service: {enabled: false}
+  resources: {requests: {cpu: 100m, memory: 256Mi}}
   externalSecret:                          # ESO -> Secret vending-orders-consumer-secrets -> envFrom
     enabled: true
     secretStoreRef: {kind: ClusterSecretStore, name: gcp-sm}
@@ -657,189 +217,54 @@ orders-consumer:
           hostFromEnv: RABBITMQ_URL        # a variable of the main container
 ```
 
-With `externalSecret.envFrom: false` the Secret is not injected, and one variable references the key instead
-(`env.RABBITMQ_URL.valueFrom.externalSecretKeyRef.key`): KEDA resolves a `...FromEnv` parameter from the main
-container's `envFrom` and `env`, a `secretKeyRef` included (measured with KEDA 2.21.0). A `rabbitmq` scaler connects
-when KEDA builds it: while the broker cannot be reached the ScaledObject is not Ready, and Helm 4 `--wait` fails at its
-timeout once it reads that condition. Restricted Secret access and the other KEDA rules are in the
+While the broker cannot be reached, the ScaledObject is not Ready and Helm 4 `--wait` fails at its timeout. The other
+KEDA rules are in the
 [consuming guide](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/consuming.md#autoscaling-the-hpa-and-keda).
 
-### An API that scales up fast and down slowly (HPA `behavior`)
+</details>
 
-```yaml
-sales:
-  image: {repository: ghcr.io/acme/sales, tag: "1.4.2"}
-  resources:
-    requests: {cpu: 250m, memory: 512Mi}
-  autoscaling:
-    enabled: true
-    minReplicas: 3
-    maxReplicas: 30
-    behavior:                              # Kubernetes' spec.behavior, closed: a misspelt field fails the render
-      scaleUp:
-        policies: [{type: Percent, value: 100, periodSeconds: 30}]   # at most double every 30 seconds
-      scaleDown:
-        stabilizationWindowSeconds: 600    # 10 minutes of stabilization before scaling in
-        policies: [{type: Pods, value: 1, periodSeconds: 60}]        # then one pod per minute
-```
+### Prometheus monitoring (kube-prometheus-stack)
 
-`behavior` is rendered as written, and the API server fills Kubernetes' defaults into a direction that leaves fields
-out. `tolerance` is not offered: Kubernetes 1.33 and 1.34 drop it without a word. An override file merges into
-`behavior` field by field and removes a direction or a field with `null`, the whole block with `behavior: null`
-([what a null does](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/consuming.md#what-a-null-does-in-each-values-layer);
-[ADR-0055](https://github.com/jellalshadows/chart-base/blob/main/docs/adr/0055-hpa-behavior-and-metrics-are-validated-pass-throughs.md)).
+A ServiceMonitor on a dedicated metrics port and an alert rule.
 
-### Scaling on the main container next to sidecars (`ContainerResource`, `containerName`)
-
-The built-in CPU and memory targets measure the main container once there is a sidecar ([ADR-0052](https://github.com/jellalshadows/chart-base/blob/main/docs/adr/0052-hpa-targets-measure-the-main-container-with-sidecars.md)). A `metrics`
-list is rendered as written, so it names the main container itself:
-
-```yaml
-sales:
-  image: {repository: ghcr.io/acme/sales, tag: "1.4.2"}
-  resources:
-    requests: {cpu: 500m, memory: 512Mi}
-  sidecars:
-    proxy:
-      image: {repository: ghcr.io/acme/auth-proxy, tag: "1.2.0"}
-      resources: {requests: {cpu: 100m, memory: 64Mi}}
-  autoscaling:
-    enabled: true
-    metrics:                               # the whole list: no built-in target is rendered next to it
-      - type: ContainerResource
-        containerResource:
-          name: cpu
-          container: sales                 # the main container is named after the alias
-          target: {type: Utilization, averageUtilization: 70}
-```
-
-With KEDA, a `cpu` trigger measures the whole pod unless `containerName` names a container:
-
-```yaml
-sales:
-  image: {repository: ghcr.io/acme/sales, tag: "1.4.2"}
-  resources:
-    requests: {cpu: 500m, memory: 512Mi}
-  sidecars:
-    proxy:
-      image: {repository: ghcr.io/acme/auth-proxy, tag: "1.2.0"}
-      resources: {requests: {cpu: 100m, memory: 64Mi}}
-  keda:
-    enabled: true
-    minReplicaCount: 2                     # a cpu trigger cannot scale from zero
-    maxReplicaCount: 20
-    triggers:
-      cpu:
-        type: cpu
-        metricType: Utilization
-        metadata: {value: "70", containerName: sales}
-      office-hours:                        # at least 4 pods on weekdays from 08:00 to 20:00, Madrid time
-        type: cron
-        metadata: {timezone: Europe/Madrid, start: "0 8 * * 1-5", end: "0 20 * * 1-5", desiredReplicas: "4"}
-```
-
-A container name that is neither the main container nor a non-null sidecar fails the render, because the API server
-and KEDA accept any name. Moving a running component from the HPA to KEDA takes two upgrades (the
-[upgrade guide](https://github.com/jellalshadows/chart-base/blob/main/docs/upgrading.md#switching-to-keda)).
-
-### Team labels, an internal load balancer and an object the chart does not render
-
-The team's labels on every object, pod and claim, an owner annotation on every object, the Service's annotations for
-a cloud load balancer, and a ConfigMap the chart does not offer, named `<release>-<alias>.<key>` and mounted by that
-name, which ties these values to the release `vending`
-([ADR-0057](https://github.com/jellalshadows/chart-base/blob/main/docs/adr/0057-common-labels-and-annotations-service-annotations-and-extraobjects.md)):
+<details><summary>Values</summary>
 
 ```yaml
 payments:
   image: {repository: ghcr.io/acme/payments, tag: "2.3.0"}
-  resources:
-    requests: {cpu: 250m, memory: 512Mi}
-  commonLabels: {team: payments, cost-center: cc-42}   # changing them rolls the pods
-  commonAnnotations: {example.com/owner: team-payments}   # every object's metadata, never a pod's
-  service:
-    type: LoadBalancer
-    annotations:
-      service.beta.kubernetes.io/aws-load-balancer-scheme: internal
-      service.beta.kubernetes.io/aws-load-balancer-healthcheck-interval: "10"   # quoted: annotation values are strings
-  extraObjects:
-    settings:                                   # the ConfigMap vending-payments.settings
-      apiVersion: v1
-      kind: ConfigMap
-      data: {region: eu-west-1, currency: EUR}
-  volumes:
-    settings: {type: configMap, mountPath: /etc/payments, name: vending-payments.settings}
+  resources: {requests: {cpu: 250m, memory: 512Mi}}
+  ports:
+    - {name: http, containerPort: 8080}
+    - {name: metrics, containerPort: 9090}  # the metrics on their own port
+  metrics:
+    enabled: true                           # a ServiceMonitor: the component has a Service
+    port: metrics                           # the NAME of an entry in ports
+    interval: 30s
+    labels: {release: kube-prometheus-stack}   # the release name of YOUR kube-prometheus-stack
+  prometheusRule:
+    enabled: true
+    labels: {release: kube-prometheus-stack}
+    groups:
+      - name: payments
+        rules:
+          - alert: PaymentsTargetDown
+            expr: up{job="vending-payments"} == 0   # job = the Service name
+            for: 5m
+            labels: {severity: critical}
+            annotations:
+              summary: A payments target has failed its scrapes for 5 minutes
 ```
 
-An extra object is rendered as written below `apiVersion`, `kind` and `metadata`; a workload, a `Service`, a `Secret`,
-a list or a cluster-scoped built-in kind fails the render with what to write instead
-([more](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/consuming.md#common-labels-and-annotations-and-extra-objects)).
+With its default values, kube-prometheus-stack ignores monitors and rules without `release: <its release name>`.
+A worker without a Service gets a PodMonitor instead. The chart checks the rules' structure, not their PromQL.
 
-### Settings shared by every component (YAML anchors)
-
-chart-base reads nothing outside its alias (`global` is accepted and never read), so a setting every component
-shares is written once with a YAML anchor and merged into each alias with `<<`:
-
-```yaml
-x-vending:                                  # not an alias: an umbrella key that only holds anchors
-  labels: &labels {domain: vending, team: vending-core}
-  component: &component                     # what every component of the domain shares
-    commonLabels: *labels
-    imagePullSecrets: [{name: ghcr-pull}]
-sales:
-  <<: *component
-  image: {repository: ghcr.io/acme/sales, tag: "1.4.2"}
-  resources:
-    requests: {cpu: 250m, memory: 512Mi}
-machines:
-  <<: *component
-  image: {repository: ghcr.io/acme/machines, tag: "2.0.1"}
-  resources:
-    requests: {cpu: 100m, memory: 256Mi}
-  commonLabels: {<<: *labels, team: machines}   # the merge is shallow: merge the inner map again to change one key
-```
-
-Anchors live in one file: an override file (`-f values-production.yaml`) cannot use the anchors of `values.yaml`. An
-umbrella root schema with `additionalProperties: false` (the
-[consuming guide](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/consuming.md#recommendations-for-umbrella-authors)
-recommends one) rejects `x-vending`: allow it with `"patternProperties": {"^x-": {}}`, or put the anchors under the
-first alias (`commonLabels: &labels {...}`) and alias them in the others (`commonLabels: *labels`).
-
-### Calling a sibling component
-
-A sibling's Service is `<release>-<alias>` and serves each entry of its `ports` on `servicePort` (default:
-`containerPort`). Values are rendered as written, with no placeholder for the release name: write the address once and
-pin the release name where the umbrella is deployed (helmfile's `name:`), or read the name in the pod:
-
-```yaml
-x-addresses:                                # each sibling address once: <release>-<alias>:<port>
-  orders: &orders-url http://vending-orders:8080
-orders:
-  image: {repository: ghcr.io/acme/orders, tag: "3.1.0"}
-  resources:
-    requests: {cpu: 250m, memory: 512Mi}
-web:
-  image: {repository: ghcr.io/acme/web, tag: "1.0.0"}
-  resources:
-    requests: {cpu: 100m, memory: 128Mi}
-  config:
-    ORDERS_URL: *orders-url                 # the Service vending-orders, port 8080
-checkout:
-  image: {repository: ghcr.io/acme/checkout, tag: "2.2.0"}
-  resources:
-    requests: {cpu: 100m, memory: 128Mi}
-  env:
-    RELEASE:                                # the release name, from the pod's own label
-      valueFrom: {fieldRef: {fieldPath: "metadata.labels['app.kubernetes.io/instance']"}}
-  args: ["--orders-url=http://$(RELEASE)-orders:8080"]   # the kubelet expands $(RELEASE): any release name works
-```
-
-`web` works under one release name only: under another, `ORDERS_URL` still names `vending-orders`, which a render does
-not catch (a CI check that each address names a rendered Service and port does). `checkout` works under any release
-name, where the program takes the address in `command` or `args` (expansion rules in the Redis recipe above). An
-address in `externalSecret.template.data` holds the release name the same way. From another namespace, use
-`<release>-<alias>.<namespace>.svc`.
+</details>
 
 ### CronJob
+
+A nightly task at 03:00, Madrid time.
+
+<details><summary>Values</summary>
 
 ```yaml
 cleanup:
@@ -847,50 +272,156 @@ cleanup:
   image: {repository: ghcr.io/acme/sales, tag: "1.4.2"}
   command: ["java", "-jar", "app.jar", "--task=cleanup"]
   ports: []
-  resources:
-    requests: {cpu: 100m, memory: 256Mi}
+  resources: {requests: {cpu: 100m, memory: 256Mi}}
   cronjob:
     schedule: "0 3 * * *"
     timeZone: Europe/Madrid
 ```
 
+</details>
+
 ### Job (database migrations before every deploy)
+
+A Helm hook that must succeed before anything in the release is updated.
+
+<details><summary>Values</summary>
 
 ```yaml
 sales-migrations:
   workload: {type: job}
   image: {repository: ghcr.io/acme/sales-migrations, tag: "1.4.2"}
   ports: []
-  resources:
-    requests: {cpu: 100m, memory: 256Mi}
+  resources: {requests: {cpu: 100m, memory: 256Mi}}
   externalSecret:
     enabled: true
     secretStoreRef: {kind: ClusterSecretStore, name: gcp-sm}
-    data:
-      DB_PASSWORD: {key: sales-db-password}
+    data: {DB_PASSWORD: {key: sales-db-password}}
   job:
     phase: pre-deploy        # runs and must succeed before anything in the release is updated
 ```
 
+`job.phase: post-deploy` runs it after the release's objects are updated instead.
+
+</details>
+
+## How it compares
+
+chart-base aims to be the production-safe generic chart for alias-based umbrellas. The table sets it against three
+other generic charts, each at its newest release on **2026-11-17**. It states what was checked, not which chart is
+better: the others cover more workload kinds and more of the platform around the workload, which chart-base leaves
+out by design.
+
+**Method.** An umbrella `vending` with two aliases of each chart and minimal values, rendered with Helm 4.3.0 and
+`--kube-version 1.33.0` (again with an unknown key at the alias's root and inside a block), the rest read in each
+chart's source at its release tag (for nxs-universal-chart 3.2.4, which had no tag, in its published package).
+
+✅ yes · 🟡 partly · ❌ no
+
+| | chart-base | bjw-s app-template 5.3.0 | stakater application 9.3.2 | nixys nxs-universal-chart 3.2.4 |
+|---|---|---|---|---|
+| Two aliases in one umbrella, default values | ✅ distinct objects | ❌ one name for both (fix: `global.nameOverride` per alias) | ❌ one name for both (fix: `applicationName` per alias) | ❌ one name for both (fix: `nameOverride` per alias) |
+| An unknown key fails the render | ✅ at the root and in a block | 🟡 in a block only | ❌ | ❌ |
+| Pod Security `restricted` fields by default | ✅ | ❌ | 🟡 `readOnlyRootFilesystem`, `runAsNonRoot` | ❌ |
+| Resource requests required | ✅ | ❌ | ❌ | ❌ |
+| PodDisruptionBudget by default | ✅ | ❌ opt-in | ❌ opt-in | ❌ opt-in |
+| Topology spread and `preStop` by default | ✅ | ❌ | ❌ | ❌ |
+| A chart upgrade alone leaves pods running | ✅ | ✅ | ❌ `helm.sh/chart` on the pod template | ✅ |
+| KEDA ScaledObject | ✅ | ❌ | ❌ | ✅ the `nuc-keda` subchart |
+| Workload kinds | Deployment, StatefulSet, CronJob, Job; one per alias | Deployment, StatefulSet, DaemonSet, CronJob, Job; several per release | Deployment, CronJob, Job | Deployment, StatefulSet, DaemonSet, Pod, CronJob, Job, hooks; several per release |
+| Signed release | ✅ cosign keyless, SLSA provenance | ✅ cosign keyless | ✅ cosign keyless | 🟡 signed with a published key, not verified against it |
+| CI installs the chart in a cluster | ✅ kind, Kubernetes 1.33 and 1.37, `restricted` enforced | 🟡 chart-testing on k3d, no Pod Security enforcement seen | ❌ helm-unittest only | ❌ render tests only (seen at v3.2.2) |
+
+Sources: [app-template-5.3.0](https://github.com/bjw-s-labs/helm-charts/tree/app-template-5.3.0) and
+`oci://ghcr.io/bjw-s-labs/helm/app-template:5.3.0`; [v9.3.2](https://github.com/stakater/application/tree/v9.3.2) and
+`oci://ghcr.io/stakater/charts/application:9.3.2`; `oci://registry.nixys.ru/nuc/nxs-universal-chart:3.2.4` and, for its
+CI cell, [v3.2.2](https://github.com/nixys/nxs-universal-chart/tree/v3.2.2). A newer release of any of them can change a
+cell; the date above is the one that holds.
+
+## Quality and releases
+
+```mermaid
+flowchart LR
+  pr["Pull request<br/>conventional commit title"]
+  subgraph ci["CI: every job must pass"]
+    unit["helm-unittest"]
+    lint["lint · kubeconform · alias contract<br/>values-key contract · README recipes<br/>Helm 3.22 and 4.3"]
+    e2e["install on kind<br/>Kubernetes 1.33 and 1.37<br/>Pod Security restricted"]
+    misc["README drift · links<br/>actionlint · zizmor · signing checks"]
+  end
+  merge["squash merge<br/>to main"]
+  rp["release-please<br/>Release PR: version + CHANGELOG"]
+  tag["tag vX.Y.Z"]
+  oci[("OCI chart on GHCR<br/>cosign keyless signature<br/>+ build provenance")]
+  pr --> ci --> merge --> rp
+  rp -->|merged| tag --> oci
+```
+
+- Pull request titles are Conventional Commits and become the squash commit. From 1.0.0, `fix:` is a patch, `feat:` a
+  minor, and a breaking change (`feat!:`, `fix!:`) a major.
+- The 1.x contract (selector labels, object names, values keys) changes only in a major. CI fails a pull request that
+  removes or renames a values key unless its title marks it breaking.
+- Only the release workflow publishes, from a release-please tag, and it refuses a version that already exists on
+  GHCR. Every breaking release has migration steps in the
+  [upgrade guide](https://github.com/jellalshadows/chart-base/blob/main/docs/upgrading.md).
+
+### Verify a release
+
+Where a version was built (provenance) and who signed it (cosign signature):
+
+```bash
+gh attestation verify oci://ghcr.io/jellalshadows/charts/chart-base:X.Y.Z --repo jellalshadows/chart-base \
+  --signer-workflow jellalshadows/chart-base/.github/workflows/release.yaml
+
+cosign verify ghcr.io/jellalshadows/charts/chart-base:X.Y.Z \
+  --certificate-identity https://github.com/jellalshadows/chart-base/.github/workflows/release.yaml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com --output json \
+  | jq -e 'any(.[]; .critical.type == "https://sigstore.dev/cosign/sign/v1")'
+```
+
+`cosign verify` alone also accepts the provenance attestation (same signer); the `jq` filter requires the signature
+itself. Verifying in Flux is in the
+[consuming guide](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/consuming.md#verifying-what-you-deploy).
+
+## Rules for consumers
+
+The rules that break a deploy when ignored. The
+[consuming guide](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/consuming.md#rules) gives each one
+with its reason.
+
+- **One `chart-base` version per umbrella.** With mixed versions Helm's named templates collide: one version renders
+  every alias.
+- **Aliases are lowercase kebab-case** (`front-web`), and `<release>-<alias>` fits in 63 characters (52 for a CronJob or
+  a StatefulSet, 54 with `keda.enabled`). Renaming an alias deletes and recreates its objects.
+- **Toggle components with a real boolean** (`sales.enabled: false`) and **quote image tags** (`tag: "1.10"`): the
+  schema rejects the string `"false"` and the number `1.10`.
+- **Each integration needs its system in the cluster:** External Secrets Operator 0.16 or later, Stakater Reloader with
+  `reloadStrategy: annotations`, the Prometheus Operator CRDs, a CNI that enforces NetworkPolicy, KEDA, and the CRD of
+  any custom kind in `extraObjects`. With `rbac`, whoever deploys must hold every permission the chart grants, and the
+  render needs the release's real `--namespace`.
+- **Turning on `autoscaling` or `keda` for a running component** removes `spec.replicas`; switching between the HPA and
+  KEDA follows the [upgrade guide](https://github.com/jellalshadows/chart-base/blob/main/docs/upgrading.md#switching-to-keda).
+
 ## Values
+
+<details><summary>Every value with its default, generated from <code>values.yaml</code></summary>
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | affinity | object | `{}` | Affinity. |
 | args | list | `[]` | Container args (overrides the image CMD). |
-| autoscaling.behavior | object | `nil` | The HPA's `spec.behavior`, in Kubernetes' own shape: `scaleUp` and `scaleDown`, each with `stabilizationWindowSeconds` (0 to 3600), `selectPolicy` (`Max`, `Min` or `Disabled`) and `policies` (at least one, each `{type: Pods or Percent, value: 1 or more, periodSeconds: 1 to 1800}`), integers only. Closed at every level: a misspelt field fails the render. `null` = not rendered; `{}` and an empty direction fail. Not offered: `tolerance`. An override file removes one direction with `scaleUp: null` or `scaleDown: null`. See ADR-0055. |
+| autoscaling.behavior | object | `nil` | The HPA's `spec.behavior`, in Kubernetes' own shape: `scaleUp` and `scaleDown`, each with `stabilizationWindowSeconds` (0 to 3600), `selectPolicy` (`Max`, `Min` or `Disabled`) and `policies` (at least one, each `{type: Pods or Percent, value: 1 or more, periodSeconds: 1 to 1800}`), integers only. Closed at every level: a misspelt field fails the render. `null` = not rendered; `{}` and an empty direction fail. Not offered: `tolerance`. An override file removes one direction with `scaleUp: null` or `scaleDown: null`. |
 | autoscaling.enabled | bool | `false` | Render a HorizontalPodAutoscaler (autoscaling/v2) that scales the Deployment or the StatefulSet. Deployments and StatefulSets only. |
 | autoscaling.kedaHandover | bool | `false` | Prepare the switch from this HPA to KEDA (`keda`) in one upgrade: `true` puts `validations.keda.sh/hpa-ownership: "false"` on the HPA, so KEDA's admission webhook no longer counts it as the workload's autoscaler. Deploy `true` first; the next upgrade can then set `enabled: false` and `keda.enabled: true` together (see the upgrade guide). Read only while `enabled` is `true`. |
 | autoscaling.maxReplicas | int | `10` | Maximum replicas. |
 | autoscaling.metrics | list | `[]` | The HPA's `spec.metrics`, in Kubernetes' own list shape. `[]` or `null` = the built-in targets. A non-empty list is the WHOLE list and replaces the built-in targets: restate the CPU target in it to keep it, and `targetMemoryUtilizationPercentage` must then be `null` (the render fails otherwise). Each item: `type` (`Resource`, `ContainerResource`, `Pods`, `Object` or `External`) and the block of that type. Rendered as written: a `Resource` entry measures the whole pod, sidecars included; `ContainerResource` with `container: <alias>` measures the main container alone (its container must be the main container or a sidecar). An overlay replaces the list whole. |
 | autoscaling.minReplicas | int | `2` | Minimum replicas. |
-| autoscaling.targetCPUUtilizationPercentage | int | `80` | Target average CPU utilization, in percent of the main container's CPU request. With a sidecar the HPA measures the main container alone (a `ContainerResource` metric); without one, the pod (`Resource`). Not used when `metrics` is non-empty. See ADR-0052. |
+| autoscaling.targetCPUUtilizationPercentage | int | `80` | Target average CPU utilization, in percent of the main container's CPU request. With a sidecar the HPA measures the main container alone (a `ContainerResource` metric); without one, the pod (`Resource`). Not used when `metrics` is non-empty. |
 | autoscaling.targetMemoryUtilizationPercentage | int | `nil` | Target average memory utilization, in percent of the main container's memory request, measured like the CPU target (see `targetCPUUtilizationPercentage`). `null` = not used. |
 | command | list | `[]` | Container command (overrides the image ENTRYPOINT). |
 | commonAnnotations | object | `{}` | Annotations added to the metadata of every object the chart renders for this component (`extraObjects` included), e.g. `{example.com/owner: team-payments}`. Never to a template's metadata (pod templates: `podAnnotations`). A per-object map wins on a shared key. Values are strings. The keys Helm or the chart writes fail the schema: `helm.sh/hook*`, `meta.helm.sh/*`, `checksum/config-env`, `checksum/config-files`, `secret.reloader.stakater.com/reload` and `configmap.reloader.stakater.com/reload`. A change rolls nothing. Per alias (`global` is not read). |
-| commonLabels | object | `{}` | Labels added to every labels map the chart writes for this component: every object's metadata (`extraObjects` included), the pod templates, the CronJob's job template, an `ephemeral` volume's claim template and the ExternalSecret's `template.metadata.labels`, e.g. `{team: payments, cost-center: cc-42}`. Never a selector, and never a `volumeClaimTemplate` entry's claim template (the API refuses a change of it). A per-object map wins on a shared key. Values are strings. The chart's own keys (`app.kubernetes.io/name`, `instance`, `part-of`, `version`, `managed-by`, `helm.sh/chart`) fail the schema; `app.kubernetes.io/component` is yours to set. A change rolls a Deployment's or a StatefulSet's pods. Per alias (`global` is not read). See ADR-0057. |
+| commonLabels | object | `{}` | Labels added to every labels map the chart writes for this component: every object's metadata (`extraObjects` included), the pod templates, the CronJob's job template, an `ephemeral` volume's claim template and the ExternalSecret's `template.metadata.labels`, e.g. `{team: payments, cost-center: cc-42}`. Never a selector, and never a `volumeClaimTemplate` entry's claim template (the API refuses a change of it). A per-object map wins on a shared key. Values are strings. The chart's own keys (`app.kubernetes.io/name`, `instance`, `part-of`, `version`, `managed-by`, `helm.sh/chart`) fail the schema; `app.kubernetes.io/component` is yours to set. A change rolls a Deployment's or a StatefulSet's pods. Per alias (`global` is not read). |
 | config | object | `{}` | Environment variables. Rendered into ConfigMap `<fullname>-env` and injected with `envFrom`. Quote a name that YAML 1.1 reads as a boolean (`ON`, `OFF`, `YES`, `NO`, `Y`, `N`). An override file removes a variable with `NAME: null`. |
-| configFiles.files | object | `{}` | Files rendered into ConfigMap `<fullname>-files`. A string value is written verbatim; a map value is rendered with `toYaml` (so it can be merged per environment). A file set to `null` is no file. In a map-form file a key set to `null` (or left empty, `key:`) is removed: write `key: {}` or `key: ""` to keep one, or use the string form of the file for a literal `null`. See ADR-0005. |
+| configFiles.files | object | `{}` | Files rendered into ConfigMap `<fullname>-files`. A string value is written verbatim; a map value is rendered with `toYaml` (so it can be merged per environment). A file set to `null` is no file. In a map-form file a key set to `null` (or left empty, `key:`) is removed: write `key: {}` or `key: ""` to keep one, or use the string form of the file for a literal `null`. |
 | configFiles.mountPath | string | `"/config"` | Directory where `configFiles.files` are mounted read-only. Rendered as written; once normalized it must not be `/tmp`, `/` or the ServiceAccount token directory (`/var/run/secrets/kubernetes.io/serviceaccount`). |
 | cronjob.concurrencyPolicy | string | `"Forbid"` | `Allow`, `Forbid` or `Replace`. |
 | cronjob.failedJobsHistoryLimit | int | `1` | Failed Jobs to keep. |
@@ -901,12 +432,12 @@ sales-migrations:
 | cronjob.timeZone | string | `""` | IANA time zone, e.g. `Europe/Madrid`. Empty = controller default (UTC). |
 | dnsConfig | object | `nil` | DNS settings merged into those of the pod's DNS policy (`dnsConfig`): `nameservers` (at most 3), `searches` (at most 32) and `options`, e.g. `{options: [{name: ndots, value: "2"}]}` (option values are strings: quote them). A `dnsConfig` left empty is not rendered. |
 | enableServiceLinks | bool | `false` | Inject `<SERVICE>_SERVICE_HOST`/`_PORT` and Docker-links variables for every Service of the namespace (`enableServiceLinks`). `false` here (Kubernetes defaults to `true`): a Service named `redis` would inject `REDIS_PORT=tcp://...` into an app that reads `REDIS_PORT`. Set `true` to restore Kubernetes' behavior. |
-| env | object | `{}` | Environment variables from references only (literal values belong in `config`): `NAME: {valueFrom: {<source>: ...}}` where the source is one of `fieldRef`, `resourceFieldRef`, `secretKeyRef`, `configMapKeyRef` or `externalSecretKeyRef: {key}`. `externalSecretKeyRef` reads one key of the component's own ExternalSecret Secret (`<fullname>-secrets`, resolved for every release name and alias) and requires `externalSecret.enabled: true`; while the chart knows every key of that Secret (`dataFrom` empty, or a templated `mergePolicy: Replace`) the key must be one of them. Rendered as container `env`, which wins over every `envFrom` source. See ADR-0054. |
+| env | object | `{}` | Environment variables from references only (literal values belong in `config`): `NAME: {valueFrom: {<source>: ...}}` where the source is one of `fieldRef`, `resourceFieldRef`, `secretKeyRef`, `configMapKeyRef` or `externalSecretKeyRef: {key}`. `externalSecretKeyRef` reads one key of the component's own ExternalSecret Secret (`<fullname>-secrets`, resolved for every release name and alias) and requires `externalSecret.enabled: true`; while the chart knows every key of that Secret (`dataFrom` empty, or a templated `mergePolicy: Replace`) the key must be one of them. Rendered as container `env`, which wins over every `envFrom` source. |
 | envFrom | list | `[]` | Existing ConfigMaps/Secrets injected whole, e.g. `[{secretRef: {name: sales-kafka-user}}]` or `[{configMapRef: {name: shared, optional: true}, prefix: SHARED_}]`. Injected BEFORE the chart's own `-env`/`-secrets`, so the component's explicit `config`/`externalSecret` win on duplicate keys. |
 | externalSecret.data | object | `{}` | The remote values of the Secret, one key each: `<KEY>: {key: <remote key>, property, version, decodingStrategy}` (`version` a string: quote a numeric one; `decodingStrategy`: `None`, `Base64` or `Base64URL`). An enabled ExternalSecret needs a source: an entry here or in `dataFrom`; on a key both bring, `data` wins. While the Secret is injected with `envFrom`, a key must be an environment variable name and `Base64` or `Base64URL` decoding fails, unless the block is templated with `mergePolicy: Replace`. |
 | externalSecret.dataFrom | list | `[]` | Remote secrets whose every key reaches the Secret, in External Secrets' own shape: a list of `{extract: {key, property, version, conversionStrategy, decodingStrategy}, rewrite: [...]}`. A later entry wins on a key two entries bring. `conversionStrategy` next to a non-empty `rewrite` fails the render. Not offered: `find`, `sourceRef`, `metadataPolicy`. The chart cannot see the keys an `extract` brings: such a key can replace a `config` variable. An overlay replaces the list whole: vary a remote key per environment in one templated values file (see the consuming guide). |
 | externalSecret.defaultMode | int | `nil` | The mode of the mounted files, 0 to 0777: write it in octal with a leading zero, unquoted (`0440`). `null` (the default): Kubernetes' 0644. While the block is enabled, it fails the render without a mount of the Secret. |
-| externalSecret.enabled | bool | `false` | Render an ExternalSecret (`external-secrets.io/v1`: External Secrets Operator 0.16 or later) whose Secret `<fullname>-secrets` the containers read: injected whole (`externalSecret.envFrom`), mounted as files (`externalSecret.mountPath`), or one key at a time (`env.<NAME>.valueFrom.externalSecretKeyRef`). While `false`, the block's keys are kept and not checked by the chart's guards. See ADR-0053. |
+| externalSecret.enabled | bool | `false` | Render an ExternalSecret (`external-secrets.io/v1`: External Secrets Operator 0.16 or later) whose Secret `<fullname>-secrets` the containers read: injected whole (`externalSecret.envFrom`), mounted as files (`externalSecret.mountPath`), or one key at a time (`env.<NAME>.valueFrom.externalSecretKeyRef`). While `false`, the block's keys are kept and not checked by the chart's guards. |
 | externalSecret.envFrom | bool | `true` | `true` (the default): the Secret is injected whole with `envFrom` into the main container (and into a container with `inheritEnv: true`), so every key that reaches it (`template.data`, and `data` unless the block is templated with `mergePolicy: Replace`) must be an environment variable name. `false`: it is read as files (`mountPath`) or one key at a time (`env.<NAME>.valueFrom.externalSecretKeyRef`), and one reader is required (the render fails otherwise). Required (`null` fails the schema). |
 | externalSecret.items | list | `nil` | The keys to mount, each at a relative path: `[{key, path, mode}]`, as the `items` of a `secret` entry of `volumes`. `null` (the default): every key; `[]` fails the schema. While the chart knows every key of the Secret, each `key` must be one of them. While the block is enabled, it fails the render without a mount of the Secret. |
 | externalSecret.mountPath | string | `nil` | Mount the Secret as files in the main container: an absolute directory, one file per key (or per entry of `items`), the volume `external-secret`, always read-only. `null` (the default): the main container does not mount it; an init container or a sidecar mounts it with `volumeMounts.external-secret`. Once normalized it must differ from the main container's other mounts and must not be `/` or the ServiceAccount token directory. The kubelet updates the files in place when the Secret changes, and Reloader still restarts the workload while `reloadOnChange` is true. |
@@ -915,8 +446,8 @@ sales-migrations:
 | externalSecret.secretStoreRef.name | string | `""` | Name of the secret store. Required when enabled. |
 | externalSecret.template.data | object | `{}` | Keys of the Secret that External Secrets renders from the keys `data` and `dataFrom` bring: `<secret key>: <template>`, e.g. `DATABASE_URL: "postgres://{{ .DB_USER }}:{{ .DB_PASSWORD }}@db/sales"`. A value without `{{` fails the render (a constant belongs in `config` or `configFiles`). Write a template quoted in a values file, never with `--set` (`--set-literal` and `--set-json` carry it), and in a helmfile `.gotmpl` values file as ``{{ `{{ .DB_PASSWORD }}` }}``. Editing a template rolls no pod: the change reaches the pods later through Reloader. A non-deterministic function (`randAlphaNum`, `uuidv4`, `now`...) changes the Secret, and restarts a Deployment or a StatefulSet through Reloader, at every `refreshInterval`. |
 | externalSecret.template.mergePolicy | string | `"Merge"` | `Merge` (the chart's default) or `Replace`. With `Merge` the templated keys join the keys of `data` and `dataFrom` and win on a shared key; with `Replace` only the templated keys reach the Secret. `Replace` without a templated key fails the render. Required: `template: null` and `template.mergePolicy: null` fail the schema. |
-| extraObjects | object | `{}` | Objects the chart does not offer, rendered by the chart for this component: a map keyed by the object's key, a lowercase DNS-1123 label, each `{apiVersion, kind, metadata: {labels, annotations}, <every other top-level field as written>}`, e.g. `{settings: {apiVersion: v1, kind: ConfigMap, data: {mode: fast}}}`. The chart names the object `<fullname>.<key>` (`vending-api.settings`) and installs it in the release namespace: `metadata` takes `labels` and `annotations` only. Values are rendered as written, never as templates, and nothing below `apiVersion`, `kind` and `metadata` is checked. The render rejects the built-in workloads, `Service`, `Endpoints`, `EndpointSlice`, `Secret`, `List` and any kind ending in `List`, and the cluster-scoped built-in kinds. On a `job` component every extra object is a hook of the Job's phase. See ADR-0057. |
-| grpcRoute.enabled | bool | `false` | Render a Gateway API GRPCRoute (gateway.networking.k8s.io/v1, since 1.4.0) to this component's Service, alone or next to `httpRoute`. Requires `service.enabled` and a Deployment or a StatefulSet. See ADR-0069. |
+| extraObjects | object | `{}` | Objects the chart does not offer, rendered by the chart for this component: a map keyed by the object's key, a lowercase DNS-1123 label, each `{apiVersion, kind, metadata: {labels, annotations}, <every other top-level field as written>}`, e.g. `{settings: {apiVersion: v1, kind: ConfigMap, data: {mode: fast}}}`. The chart names the object `<fullname>.<key>` (`vending-api.settings`) and installs it in the release namespace: `metadata` takes `labels` and `annotations` only. Values are rendered as written, never as templates, and nothing below `apiVersion`, `kind` and `metadata` is checked. The render rejects the built-in workloads, `Service`, `Endpoints`, `EndpointSlice`, `Secret`, `List` and any kind ending in `List`, and the cluster-scoped built-in kinds. On a `job` component every extra object is a hook of the Job's phase. |
+| grpcRoute.enabled | bool | `false` | Render a Gateway API GRPCRoute (gateway.networking.k8s.io/v1, since 1.4.0) to this component's Service, alone or next to `httpRoute`. Requires `service.enabled` and a Deployment or a StatefulSet. |
 | grpcRoute.hostnames | list | `[]` | Hostnames matched by the route. |
 | grpcRoute.matches | list | `[]` | GRPCRoute matches; empty: every request. Each entry takes exactly the fields of a Gateway API `GRPCRouteMatch` (`method`, `headers`), at every level: an unknown or misspelt key fails the render. |
 | grpcRoute.parentRefs | list | `[]` | Gateways to attach to (required when enabled), with the fields of `httpRoute.parentRefs`, e.g. `[{name: platform-gw, namespace: gateway, sectionName: grpc}]`. |
@@ -926,7 +457,7 @@ sales-migrations:
 | httpRoute.hostnames | list | `[]` | Hostnames matched by the route. |
 | httpRoute.matches | list | `[{"path":{"type":"PathPrefix","value":"/"}}]` | HTTPRoute matches, the route's first rule. Its backend is this component's Service (first port). Each entry takes exactly the fields of a Gateway API `HTTPRouteMatch`, at every level: an unknown or misspelt key fails the render. |
 | httpRoute.parentRefs | list | `[]` | Gateways to attach to (required when enabled), e.g. `[{name: platform-gw, namespace: gateway, sectionName: https}]`. Each entry takes exactly the fields of a Gateway API `ParentReference`: an unknown or misspelt key fails the render. |
-| httpRoute.rules | list | `[]` | Extra HTTPRoute rules (since 1.4.0), after the one `matches` makes, e.g. `[{matches: [{path: {type: PathPrefix, value: /api}}], port: grpc}]`. Each rule takes `matches` (at least one) and `port`, the name of the `ports` entry it sends to (absent or `null`: the first entry); a rule without matches or a `port` that names no `ports` entry fails the render. `null` = none. See ADR-0069. |
+| httpRoute.rules | list | `[]` | Extra HTTPRoute rules (since 1.4.0), after the one `matches` makes, e.g. `[{matches: [{path: {type: PathPrefix, value: /api}}], port: grpc}]`. Each rule takes `matches` (at least one) and `port`, the name of the `ports` entry it sends to (absent or `null`: the first entry); a rule without matches or a `port` that names no `ports` entry fails the render. `null` = none. |
 | image.digest | string | `""` | Image digest (`sha256:...`). When set it wins over `image.tag`, which then only feeds the version label. |
 | image.pullPolicy | string | `"IfNotPresent"` | Image pull policy. |
 | image.repository | string | `""` | Required. Image repository, e.g. `ghcr.io/acme/sales`. |
@@ -937,7 +468,7 @@ sales-migrations:
 | ingress.enabled | bool | `false` | Render a networking.k8s.io/v1 Ingress. Requires `service.enabled`. |
 | ingress.hosts | list | `[]` | Hosts, e.g. `[{host: sales.example.com, paths: [{path: /, pathType: Prefix}]}]`. |
 | ingress.tls | list | `[]` | Ingress TLS entries. |
-| initContainers | object | `{}` | Init containers, a map keyed by the container name (a lowercase DNS-1123 label, unique across `initContainers`, `sidecars` and the main container). Each entry: `image` (`repository`; `tag` or `digest`; `pullPolicy`, default `IfNotPresent`), `resources` (`requests.cpu` and `requests.memory` required), `command`, `args`, `config` (literal variables, `NAME: value`), `env` (references only, as the main container's), `inheritEnv` (`true` gives the container the main container's `envFrom` and `env`), `securityContext`, `volumeMounts` and `order`. Init containers and `sidecars` start in one order: ascending `order` (-1000 to 1000; default 0 for an init container, 1000 for a sidecar), then init containers before sidecars, then by name. Each container starts from the chart's hardened security context (not the component's `securityContext`), and its own `securityContext` is merged over it field by field. `volumeMounts` is a map keyed by the volume name (`tmp`, needed to write to `/tmp`; `config-files`; `external-secret`; an entry of `volumes`), each with `mountPath`, `subPath` and `readOnly`: nothing is mounted automatically. Every container shares what the pod grants: the ServiceAccount token and its `rbac` grants, the NetworkPolicy and `podSecurityContext`. See ADR-0051. |
+| initContainers | object | `{}` | Init containers, a map keyed by the container name (a lowercase DNS-1123 label, unique across `initContainers`, `sidecars` and the main container). Each entry: `image` (`repository`; `tag` or `digest`; `pullPolicy`, default `IfNotPresent`), `resources` (`requests.cpu` and `requests.memory` required), `command`, `args`, `config` (literal variables, `NAME: value`), `env` (references only, as the main container's), `inheritEnv` (`true` gives the container the main container's `envFrom` and `env`), `securityContext`, `volumeMounts` and `order`. Init containers and `sidecars` start in one order: ascending `order` (-1000 to 1000; default 0 for an init container, 1000 for a sidecar), then init containers before sidecars, then by name. Each container starts from the chart's hardened security context (not the component's `securityContext`), and its own `securityContext` is merged over it field by field. `volumeMounts` is a map keyed by the volume name (`tmp`, needed to write to `/tmp`; `config-files`; `external-secret`; an entry of `volumes`), each with `mountPath`, `subPath` and `readOnly`: nothing is mounted automatically. Every container shares what the pod grants: the ServiceAccount token and its `rbac` grants, the NetworkPolicy and `podSecurityContext`. |
 | job.activeDeadlineSeconds | int | `nil` | Max seconds a Job may run. `null` = no limit (also used by cronjob runs). |
 | job.backoffLimit | int | `3` | Retries before the Job is marked failed (also used by cronjob runs). |
 | job.phase | string | `"pre-deploy"` | Helm hook phase for `workload.type: job`: `pre-deploy` (pre-install,pre-upgrade) or `post-deploy` (post-install,post-upgrade). |
@@ -950,8 +481,8 @@ sales-migrations:
 | keda.maxReplicaCount | int | `10` | Highest replica count (KEDA's own default is 100); at least `minReplicaCount`. Required (`null` fails the schema). With a `ReadWriteOnce` or `ReadWriteOncePod` claim in `volumes` it must be 1. |
 | keda.minReplicaCount | int | `1` | Lowest replica count. `0` scales to zero (KEDA's own default is 0, the chart's 1). Required (`null` fails the schema). Not `autoscaling.minReplicas`: a component that moves from the HPA restates its minimum here. |
 | keda.pollingInterval | int | `nil` | Seconds between two polls of the triggers. `null` = KEDA's default (30). It drives scaling only with `minReplicaCount: 0` or `useCachedMetrics`; it also sets how often KEDA refreshes the ScaledObject's conditions, which Helm 4 `--wait` reads. |
-| keda.triggers | object | `{}` | The triggers: a map keyed by the trigger's name (rendered as its `name`, in key order) of `{type, metadata, metricType, authenticationRef: {name, kind}, useCachedMetrics}`. `type` (the scaler: `rabbitmq`, `cron`, `cpu`...) and `metadata` (its parameters, rendered as strings) are required; `authenticationRef` names an existing TriggerAuthentication or ClusterTriggerAuthentication. While `keda.enabled`, the render fails without a trigger, with only `cpu` and `memory` triggers and `minReplicaCount: 0`, and for a `metricType` or `useCachedMetrics` that the trigger's type does not take. A `cpu` or `memory` trigger measures the whole pod unless `metadata.containerName` names the main container or a sidecar. The chart does not check a scaler's metadata. An override file removes a trigger with `<name>: null` and one parameter with `metadata.<key>: null`. See ADR-0056. |
-| lifecycle | object | `{}` | Container lifecycle hooks `postStart` and `preStop`, each with exactly one of `exec`, `httpGet` or `sleep` (Kubernetes does not support `tcpSocket` here), e.g. `{preStop: {exec: {command: ["/app/drain"]}}}`. On Deployments and StatefulSets, `lifecycle.preStop` replaces the built-in preStop sleep and requires `preStopSleepSeconds: 0`. An `httpGet.port` given by name must be a `ports` name, as a probe's (the render fails otherwise). See ADR-0037. |
+| keda.triggers | object | `{}` | The triggers: a map keyed by the trigger's name (rendered as its `name`, in key order) of `{type, metadata, metricType, authenticationRef: {name, kind}, useCachedMetrics}`. `type` (the scaler: `rabbitmq`, `cron`, `cpu`...) and `metadata` (its parameters, rendered as strings) are required; `authenticationRef` names an existing TriggerAuthentication or ClusterTriggerAuthentication. While `keda.enabled`, the render fails without a trigger, with only `cpu` and `memory` triggers and `minReplicaCount: 0`, and for a `metricType` or `useCachedMetrics` that the trigger's type does not take. A `cpu` or `memory` trigger measures the whole pod unless `metadata.containerName` names the main container or a sidecar. The chart does not check a scaler's metadata. An override file removes a trigger with `<name>: null` and one parameter with `metadata.<key>: null`. |
+| lifecycle | object | `{}` | Container lifecycle hooks `postStart` and `preStop`, each with exactly one of `exec`, `httpGet` or `sleep` (Kubernetes does not support `tcpSocket` here), e.g. `{preStop: {exec: {command: ["/app/drain"]}}}`. On Deployments and StatefulSets, `lifecycle.preStop` replaces the built-in preStop sleep and requires `preStopSleepSeconds: 0`. An `httpGet.port` given by name must be a `ports` name, as a probe's (the render fails otherwise). |
 | metrics.enabled | bool | `false` | Render a Prometheus Operator monitor (`monitoring.coreos.com/v1`): a ServiceMonitor that scrapes the component's Service or, for a worker without a Service, a PodMonitor that scrapes its pods. Deployments and StatefulSets only. The CRDs must be installed: without them the release fails. |
 | metrics.interval | string | `nil` | Scrape interval, a Prometheus duration such as `30s` or `1m30s`. `null` = Prometheus' global scrape interval. |
 | metrics.labels | object | `{}` | Extra labels on the monitor, e.g. `{release: kube-prometheus-stack}`: with its default values, kube-prometheus-stack's Prometheus only selects monitors labelled `release: <its release name>`. The chart's own label keys (`app.kubernetes.io/name`, `instance`, `part-of`, `version`, `managed-by`, `helm.sh/chart`) are rejected. |
@@ -968,7 +499,7 @@ sales-migrations:
 | networkPolicy.egress.extra | list | `[]` | Extra egress rules, appended verbatim: the shape of `ingress.extra`, with `to` instead of `from`. |
 | networkPolicy.egress.toCIDRs | list | `[]` | Destinations by CIDR: `[{cidr, except: [...], ports: [{port, endPort, protocol}]}]`, ports by number only; without `ports`, every port. Meant for addresses outside the cluster: some CNIs never match pod traffic with a CIDR. |
 | networkPolicy.egress.toComponents | list | `[]` | Aliases of sibling components of the same release (e.g. `[api]`) whose pods may be reached on any port. |
-| networkPolicy.enabled | bool | `false` | Render a NetworkPolicy (`networking.k8s.io/v1`) named `<fullname>` that selects the component's pods and isolates their ingress: only the sources below may reach them, besides the pod's own node (kubelet probes). Egress is isolated only with `egress.enabled`. Without a CNI that enforces NetworkPolicy the object changes nothing. See ADR-0040. |
+| networkPolicy.enabled | bool | `false` | Render a NetworkPolicy (`networking.k8s.io/v1`) named `<fullname>` that selects the component's pods and isolates their ingress: only the sources below may reach them, besides the pod's own node (kubelet probes). Egress is isolated only with `egress.enabled`. Without a CNI that enforces NetworkPolicy the object changes nothing. |
 | networkPolicy.ingress.extra | list | `[]` | Extra ingress rules, appended verbatim: `[{from: [{podSelector, namespaceSelector} or {ipBlock: {cidr, except}}], ports: [{port, endPort, protocol}]}]`. An omitted `from` or `ports` means every source or port; an empty list is rejected. |
 | networkPolicy.ingress.fromComponents | list | `[]` | Aliases of sibling components of the same release (e.g. `[web]`) whose pods may reach every entry of `ports`, by name. |
 | networkPolicy.ingress.fromNamespaces | list | `[]` | Namespaces, by name (e.g. `[envoy-gateway-system]`), whose pods may reach every entry of `ports`: where the Gateway's proxy pods run (with Envoy Gateway's default mode, the namespace Envoy Gateway runs in) or the ingress controller's pods. Required, or `extra`, when `httpRoute`, `grpcRoute` or `ingress` is enabled, unless `routeTrafficAllowedElsewhere`. Traffic that matches no namespace (Cilium's Ingress or Gateway API, a `hostNetwork` controller): allow it outside this chart and set `routeTrafficAllowedElsewhere`. |
@@ -987,14 +518,14 @@ sales-migrations:
 | priorityClassName | string | `nil` | PriorityClass of the pods (`priorityClassName`); it must exist. `null` = the default priority (the `globalDefault` PriorityClass, or 0). |
 | probes.liveness | object | `{}` | Liveness probe: as `startup` (`successThreshold` at most 1). |
 | probes.readiness | object | `{}` | Readiness probe: as `startup`, any `successThreshold`, and no `terminationGracePeriodSeconds` (the API rejects it on a readiness probe). |
-| probes.startup | object | `{}` | Startup probe: exactly one of `exec`, `httpGet`, `tcpSocket` or `grpc` (`grpc.port` a number; no `host`) and the timing fields, closed (a misspelt field fails instead of being dropped by the API), `successThreshold` at most 1. A port given by name must be a `ports` name. Empty or `null` = not rendered. See ADR-0059. |
+| probes.startup | object | `{}` | Startup probe: exactly one of `exec`, `httpGet`, `tcpSocket` or `grpc` (`grpc.port` a number; no `host`) and the timing fields, closed (a misspelt field fails instead of being dropped by the API), `successThreshold` at most 1. A port given by name must be a `ports` name. Empty or `null` = not rendered. |
 | progressDeadlineSeconds | int | `240` | Seconds without rollout progress before the Deployment is marked Failed (lower than Helm's default 300s timeout). Deployments only: a StatefulSet, a CronJob and a Job have no such field, and those workload types ignore it. |
 | prometheusRule.enabled | bool | `false` | Render a Prometheus Operator PrometheusRule (`monitoring.coreos.com/v1`), on every workload type (e.g. alerts on a CronJob's runs from kube-state-metrics). The CRD must be installed: without it the release fails. |
 | prometheusRule.groups | list | `[]` | Rule groups, rendered verbatim as `spec.groups`: `[{name, interval, rules: [{alert or record, expr, for, keep_firing_for, labels, annotations}]}]`; a recording rule takes no `for`, `keep_firing_for` or `annotations`. The structure is validated, PromQL is not: where the Prometheus Operator's admission webhook runs, a rule that does not parse fails the release; without the webhook, the operator skips the rule. |
 | prometheusRule.labels | object | `{}` | Extra labels on the PrometheusRule, e.g. `{release: kube-prometheus-stack}`; the chart's own label keys are rejected (see `metrics.labels`). |
 | rbac.clusterRoles | list | `[]` | Existing ClusterRoles granted to the pods' ServiceAccount in the release namespace only, one RoleBinding `<fullname>.<ClusterRole>` each (`[view]` renders `<fullname>.view`). Only `cluster-admin` and `*` are rejected: any other ClusterRole is granted as it is (`edit` and `admin` let the pods act as any ServiceAccount of the namespace). Requires a ServiceAccount of the component and `serviceAccount.automountToken: true`. |
-| rbac.rules | list | `[]` | Namespaced permissions for the pods' ServiceAccount: a Role and a RoleBinding named `<fullname>`, e.g. `[{apiGroups: [coordination.k8s.io], resources: [leases], verbs: [get, list, watch, create, update, patch]}]`. Each rule needs `apiGroups` (`""` is the core group), `resources` and `verbs`, and may restrict `resourceNames`. `*` is rejected in every list, and the verbs are the standard ones. Every container of the pod gets these grants with the token; reading Secrets, creating workloads, `pods/exec`, `escalate`, `bind` and `impersonate` grant more than they name. Requires a ServiceAccount of the component (never `default`) and `serviceAccount.automountToken: true` unless `use` is the only verb of every rule. With `resourceNames`, `deletecollection` fails the render, and so does `create` on a resource (not a subresource) without `patch` or `update` in the same rule. See ADR-0042. |
-| reloadOnChange | bool | `true` | Restart Deployments and StatefulSets (Stakater Reloader annotations) when something that changes OUTSIDE the deploy is updated: the ExternalSecret's Secret and every Secret/ConfigMap referenced in `env`/`envFrom` (and in the `env` of an init container or a sidecar) or mounted by a `configMap` or `secret` entry of `volumes`. The chart's own ConfigMaps roll pods through checksum annotations instead. To leave out a mounted certificate that the application reloads in place, set `reloadOnChange: false` on its `volumes` entry (since 1.3.0; the main container and sidecars then cannot mount it with `subPath`). `false` here stops every restart. See ADR-0033. |
+| rbac.rules | list | `[]` | Namespaced permissions for the pods' ServiceAccount: a Role and a RoleBinding named `<fullname>`, e.g. `[{apiGroups: [coordination.k8s.io], resources: [leases], verbs: [get, list, watch, create, update, patch]}]`. Each rule needs `apiGroups` (`""` is the core group), `resources` and `verbs`, and may restrict `resourceNames`. `*` is rejected in every list, and the verbs are the standard ones. Every container of the pod gets these grants with the token; reading Secrets, creating workloads, `pods/exec`, `escalate`, `bind` and `impersonate` grant more than they name. Requires a ServiceAccount of the component (never `default`) and `serviceAccount.automountToken: true` unless `use` is the only verb of every rule. With `resourceNames`, `deletecollection` fails the render, and so does `create` on a resource (not a subresource) without `patch` or `update` in the same rule. |
+| reloadOnChange | bool | `true` | Restart Deployments and StatefulSets (Stakater Reloader annotations) when something that changes OUTSIDE the deploy is updated: the ExternalSecret's Secret and every Secret/ConfigMap referenced in `env`/`envFrom` (and in the `env` of an init container or a sidecar) or mounted by a `configMap` or `secret` entry of `volumes`. The chart's own ConfigMaps roll pods through checksum annotations instead. To leave out a mounted certificate that the application reloads in place, set `reloadOnChange: false` on its `volumes` entry (since 1.3.0; the main container and sidecars then cannot mount it with `subPath`). `false` here stops every restart. |
 | replicas | int | `1` | Deployment or StatefulSet replicas. Ignored when `autoscaling.enabled` or `keda.enabled` (an autoscaler owns the count). |
 | resources | object | `{}` | Required: `requests.cpu` and `requests.memory`. Container resources. A `null` limit or request (other than those two), and `limits: null`, is absent: nothing is rendered for it. |
 | revisionHistoryLimit | int | `nil` | Old revisions kept for `kubectl rollout undo` (`spec.revisionHistoryLimit`: ReplicaSets of a Deployment, ControllerRevisions of a StatefulSet). `null` = Kubernetes default (10). Deployments and StatefulSets. |
@@ -1015,105 +546,10 @@ sales-migrations:
 | terminationGracePeriodSeconds | int | `30` | Pod termination grace period. Must be greater than `preStopSleepSeconds`; a `lifecycle` sleep must not exceed it. |
 | tolerations | list | `[]` | Tolerations. |
 | topologySpreadConstraints | list | `nil` | `null` = chart defaults (zone + hostname spread, ScheduleAnyway, counting the pods of the current revision: `matchLabelKeys` `pod-template-hash` on a Deployment, `controller-revision-hash` on a StatefulSet); `[]` = none; a list = used verbatim. Deployments and StatefulSets only. |
-| volumes | object | `{}` | Extra volumes of the pod: a map keyed by the volume name (a lowercase DNS-1123 label; `tmp`, `config-files`, `external-secret` and the prefixes `kube-api-access-` and `chart-base-` are reserved), rendered in key order after the chart's own `tmp` and `config-files`. Each entry has a `type` and that type's fields: `emptyDir` (`medium`, `sizeLimit`); `configMap` (`name`, `items`, `defaultMode`, `optional`, `reloadOnChange`) or `secret` (the same with `secretName`), both read-only; `persistentVolumeClaim`, an existing claim (`claimName`, `claimAccessMode`, default `ReadWriteOnce`); `ephemeral`, a claim created and deleted with each pod (`size`, `accessMode`, `storageClassName`); or `volumeClaimTemplate` (since 1.6.0, `statefulset` only), a claim per pod with the fields of `ephemeral`, fixed once the StatefulSet exists (see docs/upgrading.md). An absolute `mountPath` (with `subPath` and `readOnly`) mounts it in the main container; without one only init containers or sidecars mount it, and a volume no container mounts fails. `size` and `sizeLimit` are strings (`10Gi`); `medium: Memory` requires `sizeLimit`. Write `defaultMode` in octal with a leading zero, unquoted (`0440`). On a Deployment or a StatefulSet, a `ReadWriteOnce` or `ReadWriteOncePod` claim requires `replicas` 0 or 1 without an HPA (with KEDA, `keda.maxReplicaCount: 1`) and, on a Deployment, a strategy that adds no pod (see `strategy`). See ADR-0049. |
+| volumes | object | `{}` | Extra volumes of the pod: a map keyed by the volume name (a lowercase DNS-1123 label; `tmp`, `config-files`, `external-secret` and the prefixes `kube-api-access-` and `chart-base-` are reserved), rendered in key order after the chart's own `tmp` and `config-files`. Each entry has a `type` and that type's fields: `emptyDir` (`medium`, `sizeLimit`); `configMap` (`name`, `items`, `defaultMode`, `optional`, `reloadOnChange`) or `secret` (the same with `secretName`), both read-only; `persistentVolumeClaim`, an existing claim (`claimName`, `claimAccessMode`, default `ReadWriteOnce`); `ephemeral`, a claim created and deleted with each pod (`size`, `accessMode`, `storageClassName`); or `volumeClaimTemplate` (since 1.6.0, `statefulset` only), a claim per pod with the fields of `ephemeral`, fixed once the StatefulSet exists (see docs/upgrading.md). An absolute `mountPath` (with `subPath` and `readOnly`) mounts it in the main container; without one only init containers or sidecars mount it, and a volume no container mounts fails. `size` and `sizeLimit` are strings (`10Gi`); `medium: Memory` requires `sizeLimit`. Write `defaultMode` in octal with a leading zero, unquoted (`0440`). On a Deployment or a StatefulSet, a `ReadWriteOnce` or `ReadWriteOncePod` claim requires `replicas` 0 or 1 without an HPA (with KEDA, `keda.maxReplicaCount: 1`) and, on a Deployment, a strategy that adds no pod (see `strategy`). |
 | workload.type | string | `"deployment"` | Workload kind: `deployment` (API or worker), `statefulset` (since 1.6.0: a StatefulSet with a headless Service, stable pod names and a claim per pod, see `statefulset`), `cronjob`, or `job` (a Helm hook, see `job.phase`). |
 
-## Design decisions
-
-Every design decision has a record with its context, the alternatives it rejected and what it costs: the
-[ADR index](https://github.com/jellalshadows/chart-base/blob/main/docs/adr/README.md) lists them all. Start with
-[ten decisions that shape chart-base](https://github.com/jellalshadows/chart-base/blob/main/docs/decisions.md), the
-ones with the most consequence.
-
-## How it compares
-
-chart-base aims to be the production-safe generic chart for alias-based umbrellas: production defaults on, every
-integration opt-in, a strict schema, alias-safe, tested end to end in clusters that enforce Pod Security `restricted`.
-The table sets that against three other generic charts, each at its newest release on **2026-11-17**, the day of the
-check. It states what was checked, not which chart is better: the others cover more workload kinds and more of the
-platform around the workload, which chart-base leaves out by design.
-
-**Method.** An umbrella `vending` with two aliases of each chart (`sales`, `machines`) and minimal values, rendered
-with Helm 4.3.0 and `--kube-version 1.33.0`, then again with an unknown key at the alias's root and inside a block; the
-rest read in the source at the release tag. Paths start at the repository's root at that tag (app-template's chart is
-`charts/other/app-template`, stakater's `application`). nxs-universal-chart 3.2.4 had no tag that day, so its paths
-start at the published package. The chart-base column describes this release.
-
-| | chart-base | bjw-s app-template 5.3.0 | stakater application 9.3.2 | nixys nxs-universal-chart 3.2.4 |
-|---|---|---|---|---|
-| Source | This release | Tag `app-template-5.3.0` (`f18861fb`); OCI `sha256:0e13b145…ff63a` | Tag `v9.3.2` (`e1499e8b`); OCI `sha256:0bfba2e2…f275e` | OCI `sha256:25f55b26…9858d` (no tag) |
-| Two aliases in one umbrella, default values | Distinct objects (`vending-sales`, `vending-machines`); each Service selects its own pods | Deployment, Service and ServiceAccount all named `vending`; the Service selects both (fix: `global.nameOverride` per alias; `charts/other/app-template/templates/common.yaml:5-8`) | Deployment and Service both named `vending`; the selector matches both (fix: `applicationName` per alias; the names then lose the release) | Deployment and Service both named `vending-app`; the Service selects both (fix: `nameOverride` per alias) |
-| An unknown key at the alias's root | Fails | Renders (no root `additionalProperties`) | Renders | Renders (`additionalProperties: true`) |
-| An unknown key inside a block | Fails | Fails (`controllers.main.replicaz`) | Renders | Renders |
-| Pod Security `restricted` fields by default (read in the render) | Yes; the e2e installs in namespaces that enforce it | No | Partly (`readOnlyRootFilesystem`, `runAsNonRoot`) | No |
-| Resource requests required | Yes | No | No | No |
-| PodDisruptionBudget by default | Yes: `maxUnavailable: 1`, `unhealthyPodEvictionPolicy: AlwaysAllow` | Opt-in | Opt-in, `minAvailable: 1` (`application/values.yaml:1361-1371`) | Opt-in (`pdbs: {}`, `values.yaml:303`) |
-| Topology spread and `preStop` by default | Yes | No | No | No |
-| Default Deployment strategy | Kubernetes' | `Recreate` (`charts/library/common/templates/lib/deployment/_valuesToObject.tpl:9`) | `RollingUpdate` | Kubernetes' |
-| A chart upgrade alone restarts pods (`helm.sh/chart` on the pod template) | No | No | Yes | No |
-| A config change rolls the pods | Checksums of the rendered `.data`; Reloader annotations for the objects it references | Checksum annotations (`charts/library/common/templates/lib/pod/metadata/_annotations.tpl:31-59`) | Reloader annotations | Checksum annotations (`generic.autoRolloutChecksums: true`, `values.yaml:61`; `templates/_compat.tpl:590-628`) |
-| `enableServiceLinks` | `false` | `false` | `true` | Not set (Kubernetes' default: `true`) |
-| ServiceAccount token mounted by default | No | No | No | Not set (Kubernetes' default: yes) |
-| Native sidecars | A typed `sidecars` map | `restartPolicy` per container (`charts/library/common/templates/lib/container/_spec.tpl:56`) | Raw `initContainers` (`application/templates/deployment.yaml:84-86`) | None found (no container-level `restartPolicy` in the templates) |
-| A CRD missing from the cluster | The install fails (no `.Capabilities` gating, [ADR-0012](https://github.com/jellalshadows/chart-base/blob/main/docs/adr/0012-no-capabilities-gating.md)) | An HTTPRoute falls back to `v1alpha2` (`charts/library/common/templates/classes/_route.tpl:10-16`) | ServiceMonitor and PrometheusRule are skipped without a message (`application/templates/servicemonitor.yaml:1`, `application/templates/prometheusrule.yaml:1`) | A CronJob's PrometheusRule is rendered with no API check (`templates/batch/cronjob.yml:119-122`); other kinds not verified |
-| KEDA ScaledObject | Yes | No | No | Yes (the `nuc-keda` subchart) |
-| Workload kinds | Deployment, StatefulSet (1.6.0), CronJob, Job; one per alias | Deployment, StatefulSet, DaemonSet, CronJob, Job; several per release | Deployment, CronJob, Job | Deployment, StatefulSet, DaemonSet, Pod, CronJob, Job and hooks (`values.yaml:233-300`); several per release |
-| Beyond the workload | Left out by design ([roadmap](https://github.com/jellalshadows/chart-base/blob/main/docs/roadmap.md#out-of-scope)) | PVC, Cilium network policy, ReferenceGrant, ListenerSet | VPA, SealedSecrets, Certificate, SecretProviderClass, PVC, ClusterRole, Grafana dashboard, backup | 23 optional subcharts (Argo CD, Flux, Istio, Strimzi, CloudNativePG, …) and a common library |
-| Signed artifact | cosign keyless signature and SLSA provenance (`release.yaml`) | Signature attached (`cosign tree`); keyless signing in `chart-release-steps.yaml:739-767` | Signature attached (OCI referrer); keyless signing (`release.yaml:84,104-123`) | Signature attached (`cosign tree`); a key, published in `artifacthub.io/signKey` (rotated in 3.2.3); not verified against it |
-| CI installs the chart in a cluster | kind, Kubernetes 1.33 and 1.37, Pod Security `restricted` enforced; lint on Helm 3.22 and 4.3 | chart-testing on k3d; no Pod Security enforcement seen (`pr-validate.yaml`, about lines 350-372) | No: helm-unittest only (`ci.yaml`) | Not verified for 3.2.4; at `v3.2.2`, no: render smoke tests, kubeconform and helm-unittest (`tests.yml`) |
-
-Sources: [app-template-5.3.0](https://github.com/bjw-s-labs/helm-charts/tree/app-template-5.3.0) and
-`oci://ghcr.io/bjw-s-labs/helm/app-template:5.3.0`; [v9.3.2](https://github.com/stakater/application/tree/v9.3.2) and
-`oci://ghcr.io/stakater/charts/application:9.3.2`; `oci://registry.nixys.ru/nuc/nxs-universal-chart:3.2.4` and, for its
-CI cell, [v3.2.2](https://github.com/nixys/nxs-universal-chart/tree/v3.2.2). A newer release of any of them can change a
-cell; the date above is the one that holds.
-
-## Versioning and releases
-
-- Conventional commits, squash-merged with the PR title as the commit message.
-- [release-please](https://github.com/googleapis/release-please) keeps a Release PR open with the next
-  version and `CHANGELOG.md`. Merging it tags `vX.Y.Z` and publishes
-  `oci://ghcr.io/jellalshadows/charts/chart-base:X.Y.Z`. Nothing else ever publishes.
-- From 1.0.0: `fix:` → patch, `feat:` → minor, and a breaking change (`feat!:`, `fix!:`) → major. The contract of
-  [ADR-0058](https://github.com/jellalshadows/chart-base/blob/main/docs/adr/0058-the-1-0-contract-and-how-it-stays-frozen.md)
-  (the selector labels, the object names, the values keys) changes only in a major, and CI fails a pull request that
-  removes or renames a values key unless it is marked breaking. Before 1.0, a breaking change bumped the minor.
-- An existing version is never overwritten: the publish job fails if the tag already exists.
-- Every breaking release (`feat!` or `fix!`) has migration steps in the [upgrade guide](https://github.com/jellalshadows/chart-base/blob/main/docs/upgrading.md).
-- How a release is cut, re-published or recovered: [release runbooks](https://github.com/jellalshadows/chart-base/blob/main/docs/README.md#runbooks).
-- Verify where a version was built (provenance) and who signed it (cosign signature):
-
-```bash
-gh attestation verify oci://ghcr.io/jellalshadows/charts/chart-base:X.Y.Z --repo jellalshadows/chart-base \
-  --signer-workflow jellalshadows/chart-base/.github/workflows/release.yaml
-
-cosign verify ghcr.io/jellalshadows/charts/chart-base:X.Y.Z \
-  --certificate-identity https://github.com/jellalshadows/chart-base/.github/workflows/release.yaml@refs/heads/main \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com --output json \
-  | jq -e 'any(.[]; .critical.type == "https://sigstore.dev/cosign/sign/v1")'
-```
-
-  `cosign verify` alone also accepts the provenance attestation (same signer); the `jq` filter requires the
-  signature itself. Verifying in Flux: [consuming guide](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/consuming.md#verifying-what-you-deploy).
-
-## Rules for consumers
-
-The rules that break a deploy when ignored. The [consuming guide](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/consuming.md#rules)
-gives every rule with its reason.
-
-- **One `chart-base` version per umbrella.** With mixed versions Helm's named templates collide: one version renders
-  every alias.
-- **Aliases are lowercase kebab-case** (`front-web`), and `<release>-<alias>` fits in 63 characters (52 for a CronJob or
-  a StatefulSet, 54 with `keda.enabled`). Renaming an alias deletes and recreates its objects.
-- **Toggle components with a real boolean** (`sales.enabled: false`) and **quote image tags** (`tag: "1.10"`): the
-  schema rejects the string `"false"` and the number `1.10`.
-- **Each integration needs its system in the cluster:** External Secrets Operator 0.16 or later, Stakater Reloader with
-  `reloadStrategy: annotations`, the Prometheus Operator CRDs, a CNI that enforces NetworkPolicy, KEDA's CRDs, operator
-  and metrics API server, and the CRD of any custom kind in `extraObjects`. Without a CRD the whole release fails.
-- **RBAC:** whoever deploys must hold every permission the chart grants, and the render needs the release's real
-  `--namespace`.
-- **Turning on `autoscaling` or `keda` for a running component** removes `spec.replicas`; switching between the HPA and
-  KEDA follows the [upgrade guide](https://github.com/jellalshadows/chart-base/blob/main/docs/upgrading.md#switching-to-keda).
+</details>
 
 ## Development
 
@@ -1123,24 +559,21 @@ helm unittest --strict . -u                 # update tests/__snapshot__ after an
 helm lint --strict . -f ci/full-values.yaml
 ```
 
-CI runs the unit tests and lint, plus kubeconform and the alias contract on Helm 3.22 and 4.3, every recipe of this README, and a real
-install on kind (Kubernetes 1.33 and 1.37) in namespaces that enforce Pod Security `restricted`. The
-[testing guide](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/testing.md) lists every layer and
-what it proves; the [development guide](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/development.md)
-covers the tools and the TDD loop.
+CI runs these on every pull request, plus kubeconform, the alias and values-key contracts and every recipe of this
+README on Helm 3.22 and 4.3, and an install on kind (Kubernetes 1.33 and 1.37) in namespaces that enforce Pod Security
+`restricted`.
 
 ## Documentation
 
-- [Ten decisions that shape chart-base](https://github.com/jellalshadows/chart-base/blob/main/docs/decisions.md) and
-  [from 1.0 to 1.6.1 without breaking the contract](https://github.com/jellalshadows/chart-base/blob/main/docs/case-study-1.x.md).
-- [Architecture decision records](https://github.com/jellalshadows/chart-base/blob/main/docs/adr/README.md),
-  [roadmap](https://github.com/jellalshadows/chart-base/blob/main/docs/roadmap.md) and
-  [upgrade guide](https://github.com/jellalshadows/chart-base/blob/main/docs/upgrading.md).
-- Guides for [consumers](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/consuming.md),
-  [development](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/development.md) and
-  [testing](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/testing.md), and the
-  [runbooks](https://github.com/jellalshadows/chart-base/blob/main/docs/README.md#runbooks).
+- [Consuming guide](https://github.com/jellalshadows/chart-base/blob/main/docs/guides/consuming.md): every rule with its
+  reason, secrets, autoscaling, StatefulSets and failure behavior.
+- [Upgrade guide](https://github.com/jellalshadows/chart-base/blob/main/docs/upgrading.md): migration steps for every
+  breaking release.
+- [CHANGELOG.md](https://github.com/jellalshadows/chart-base/blob/main/CHANGELOG.md): every release.
+- The architecture decision records that shaped 1.x are archived at commit
+  [`63f221a`](https://github.com/jellalshadows/chart-base/tree/63f221a/docs/adr); the `ADR-NNNN` mentions in code
+  comments point there.
 
 ## License
 
-Apache-2.0
+[Apache-2.0](https://github.com/jellalshadows/chart-base/blob/main/LICENSE)
