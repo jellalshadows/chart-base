@@ -17,7 +17,7 @@
   `ACTIONLINT_VERSION`, `LYCHEE_VERSION`, `GATEWAY_API_VERSION`, `ESO_CHART_VERSION`,
   `PROMETHEUS_OPERATOR_VERSION`, `KEDA_CHART_VERSION` and `METRICS_SERVER_CHART_VERSION` (the External Secrets
   Operator, KEDA and metrics-server charts, and the Gateway API and Prometheus Operator CRDs used by the e2e). `release.yaml` tracks `HELM_VERSION` and `COSIGN_VERSION` (the cosign binary, installed by the `sigstore/cosign-installer` action, which Renovate pins like every other action).
-  The `release-signing` job of `ci.yaml` reads `COSIGN_VERSION` from `release.yaml` (there is one place to bump), so a cosign bump is exercised by the CI of the Renovate pull request: it runs the signing steps against an already-signed release ([testing guide](../guides/testing.md#release-signing-checks)).
+  A cosign bump is exercised by the CI of its own pull request ([release signing checks](../guides/testing.md#release-signing-checks)).
 - **Cadence:** one `ci tooling` group (`packageRules`, for the `github-actions` and `custom.regex` managers): one pull request, only for releases older than 7 days (`minimumReleaseAge`), scheduled `before 6am on monday`.
 
 ## What Renovate does not manage
@@ -31,7 +31,7 @@ Nothing pings you about these; check them by hand from time to time.
 ## Reviewing a Renovate pull request
 
 1. Read the PR body: which tools and actions change, and the release notes linked from it.
-2. Wait for CI. **Every check must be green, including the `e2e` jobs on kind**; a green `lint` alone is not enough for a Helm, Gateway API, Prometheus Operator, KEDA or metrics-server bump. For a KEDA bump, read the Kubernetes versions the release is tested on: KEDA only warns outside them (both e2e legs are outside 2.21's), and a release that fails on one leg gets a pin per leg ([testing guide](../guides/testing.md#end-to-end-on-kind)).
+2. Wait for CI. **Every check must be green, including the `e2e` jobs on kind**; a green `lint` alone is not enough for a Helm, Gateway API, Prometheus Operator, KEDA or metrics-server bump. A KEDA release that fails on one leg gets a pin per leg ([testing guide](../guides/testing.md#end-to-end-on-kind)).
    ```bash
    gh pr checks <number> --repo jellalshadows/chart-base
    ```
@@ -60,8 +60,8 @@ The Kubernetes patch versions in `validate-manifests.sh` calls in the `lint` job
    LYCHEE_VERSION: v0.24.2
    ```
 3. Use the variable in the download URL, and keep verifying the checksum as the other tools do.
-4. If the list of tracked variables changes, update [README decision 24](../../README.md#design-decisions) and the list
-   above. ADR-0024 is not rewritten: accepted ADRs are immutable ([ADR-0000](../adr/0000-record-architecture-decisions.md)). See the [Renovate documentation](https://docs.renovatebot.com/) for the `datasource` values.
+4. Add the variable to the list in [What Renovate manages here](#what-renovate-manages-here).
+   [ADR-0024](../adr/0024-renovate.md) is not rewritten: accepted ADRs are immutable ([ADR-0000](../adr/0000-record-architecture-decisions.md)). See the [Renovate documentation](https://docs.renovatebot.com/) for the `datasource` values.
 
 ## Verification
 
