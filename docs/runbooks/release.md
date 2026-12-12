@@ -22,11 +22,9 @@ Conventional commits, squash-merged with the PR title as the commit message, dec
 | `docs:`, `chore:`, `ci:`, `test:`, `refactor:` | no release |
 | any commit that only touches an excluded path (`.github`, `tests`, `ci`, `docs`) | no release |
 
-Up to 0.12.x a breaking change bumped the minor. 1.0.0 was forced with a `Release-As: 1.0.0` footer in the squash
-commit of a `feat:` pull request. release-please honors that footer, or `release-as` in its config, but it opens no
-Release PR while the commits since the last release produce an empty changelog (its `changelogEmpty` check), so a
-`chore:` commit alone cannot force a version. To force one again, put the footer on a `feat:` or `fix:` squash commit
-that touches a path outside `exclude-paths`.
+To force a version, put a `Release-As: X.Y.Z` footer on a `feat:` or `fix:` squash commit that touches a path
+outside `exclude-paths` (1.0.0 was forced that way). release-please opens no Release PR while the commits since the
+last release produce an empty changelog, so a `chore:` commit alone cannot force a version.
 
 ## Steps
 
@@ -41,7 +39,7 @@ that touches a path outside `exclude-paths`.
    gh pr list --repo jellalshadows/chart-base --state open --search '"chore(main): release" in:title'
    ```
    Expected: one open pull request. Quote the title as shown: an unquoted `chore(main):` matches nothing, even while the
-    Release PR exists (measured against the 0.7.0 Release PR). If none exists, see "If something goes wrong".
+   Release PR exists. If none exists, see "If something goes wrong".
 3. **Wait for CI on the Release PR.** Because the PR is created with the App token, CI runs on it without
    a manual approval. Expected: every check green, including `ci-ok`.
    ```bash
@@ -85,9 +83,8 @@ that touches a path outside `exclude-paths`.
      --signer-workflow jellalshadows/chart-base/.github/workflows/release.yaml
    ```
    Expected: exit code 0. On a terminal it prints the verification and names `release.yaml` as the signer workflow;
-   with its output redirected it prints nothing (measured for 0.9.0), so check the exit code. It fetches the image
-   through the Docker configuration too: on a machine whose `credsStore` cannot be used, run it with `DOCKER_CONFIG`
-   pointed at an empty directory, as for the pull above (measured for 0.8.0 and 0.9.0).
+   with its output redirected it prints nothing, so check the exit code. It reads the Docker configuration too: use
+   the same empty `DOCKER_CONFIG` as for the pull above when needed.
 3. **Verify the signature** (the command from the [README](../../README.md#versioning-and-releases)):
    ```bash
    cosign verify ghcr.io/jellalshadows/charts/chart-base:X.Y.Z \

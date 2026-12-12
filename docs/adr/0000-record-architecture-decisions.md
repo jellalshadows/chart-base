@@ -1,6 +1,6 @@
 # ADR-0000: Record architecture decisions
 
-- **Status:** Accepted
+- **Status:** Accepted — amended by [ADR-0072](0072-the-readme-links-to-the-decision-records.md) (the README no longer summarizes each decision)
 - **Date:** 2026-09-28
 - **Since:** docs backfill (after 0.1.0)
 
@@ -63,7 +63,7 @@ only reads the repository.
 ````markdown
 # ADR-NNNN: <the decision, as a short statement>
 
-- **Status:** Accepted
+- **Status:** Accepted — amended by [ADR-0072](0072-the-readme-links-to-the-decision-records.md) (the README no longer summarizes each decision)
 - **Date:** YYYY-MM-DD
 - **Since:** <the release that introduced it, e.g. 0.2.0>
 - **Related:** [ADR-NNNN](NNNN-slug.md) (optional)

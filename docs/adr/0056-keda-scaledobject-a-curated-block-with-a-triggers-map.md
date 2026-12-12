@@ -67,17 +67,17 @@ to 1.36 and only warns outside them), with the KEDA chart 2.21.0's CRDs, Helm 4.
   scale to zero, the zero guard names the periods to set to `null`, and the claim guard names the minimum and the
   fallback when they are above 1 (below). A remedy leads to another guard only for a violation the values already
   held, as the zero guard's `minReplicaCount: 1` next to a `fallback` with only `cpu` triggers (every remedy measured
-  by the final reviews and the fix wave of 0.10.0, on Helm 4.3.0 and 3.22.0).
+  on Helm 4.3.0 and 3.22.0).
 - 0.7.0's guard for a `ReadWriteOnce` or `ReadWriteOncePod` claim on a Deployment
   ([ADR-0050](0050-existing-claim-on-a-deployment-and-strategy-rollingupdate-null.md)) covers KEDA: with
   `keda.enabled` it reads `maxReplicaCount`, never `replicas`, and its remedy is `keda.maxReplicaCount: 1` with the same
   strategy rule. The remedy also names `keda.minReplicaCount: 1` when the minimum is above 1, and
   `keda.fallback.replicas: 1 or less` when a fallback's `replicas` is above 1: lowering the maximum alone would then
-  fail the guard `minReplicaCount <= maxReplicaCount` or the fallback guard (measured by the review of the guards'
-  task, on Helm 4.3.0 and 3.22.0); without them the text names the maximum alone. The claims it reads are one variable
+  fail the guard `minReplicaCount <= maxReplicaCount` or the fallback guard (measured on Helm 4.3.0 and
+  3.22.0); without them the text names the maximum alone. The claims it reads are one variable
   of `templates/validate.yaml`, which the fallback guard reads too:
   next to such a claim its message offers only to lower `fallback.replicas` (raising `maxReplicaCount` would fail the
-  claim guard: measured by the plan review), and it names the claim.
+  claim guard: measured), and it names the claim.
 - No KEDA annotation on the chart's HPA, and no handover key: switching between the HPA and KEDA is documented
   (the upgrade guide). Never `transfer-hpa-ownership`.
 
@@ -100,10 +100,10 @@ to 1.36 and only warns outside them), with the KEDA chart 2.21.0's CRDs, Helm 4.
   finalizer holds `helm uninstall --wait`.
 - With Helm 4 `--wait`, a ScaledObject whose `Ready` is False or Unknown when Helm reads it fails the upgrade at the
   timeout (Helm 3 does not look): an upgrade that does not change it while its trigger source is down fails so
-  (measured by the 0.10.0 research). A new or changed ScaledObject can pass before KEDA's operator has reported
+  (measured). A new or changed ScaledObject can pass before KEDA's operator has reported
   (measured: an invalid one alone in its release returned in 0 to 1 s, exit 0), so `--wait` is no proof that it is
   Ready: gate on `kubectl wait --for=condition=Ready`, as the kind e2e does. A `fallback` keeps it Ready while its
-  trigger source is down (measured by the 0.10.0 research); a scaler that connects when it is built (rabbitmq,
+  trigger source is down (measured); a scaler that connects when it is built (rabbitmq,
   measured) makes it not Ready while the source cannot be reached.
 - `keda-hpa-<fullname>` is not in the release; it carries the ScaledObject's labels and annotations, and equals a sibling
   alias's own HPA only for contrived names (release `keda`, aliases `api` on KEDA and `hpa-keda-api` on the HPA: both

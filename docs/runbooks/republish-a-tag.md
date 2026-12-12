@@ -13,11 +13,10 @@ The mode is not an input: the overwrite guard decides it from what GHCR answers 
 
 - Permission to run workflows on `jellalshadows/chart-base` (write access) and `gh` authenticated.
 - The tag must already exist and its `Chart.yaml` version must equal the tag without the `v`.
-- **A sign-only run checks the provenance itself.** Before signing, the run requires a provenance attestation
-  from this workflow on the digest the version tag points to, and refuses to sign otherwise (step
-  *Only sign what this workflow built*). Running `gh attestation verify` first (the command in the
-  [README](../../README.md#versioning-and-releases)) is optional belt-and-braces; if it fails, do not
-  dispatch: the tag may have been overwritten.
+- **A sign-only run checks the provenance itself** (step *Only sign what this workflow built*, see "What the run
+  does"). Running `gh attestation verify` first (the command in the
+  [README](../../README.md#versioning-and-releases)) is optional; if it fails, do not dispatch: the tag may have been
+  overwritten.
 - Why this runbook exists: release-please treats an existing tag as "released" and will never re-tag it, and
   "Re-run failed jobs" re-executes the workflow file as it was when the run started
   ([ADR-0029](../adr/0029-publishing-built-for-recovery.md)).
@@ -57,22 +56,20 @@ The mode is not an input: the overwrite guard decides it from what GHCR answers 
 
 ## What the run does
 
-- The `release-please` job also runs first, as on every run. For a tag that was already released it has nothing to release, and the `publish` job's `!cancelled()` condition means the re-publish does not depend on its output. (As on any run, it may update an open Release PR if releasable commits are pending.)
+- The `release-please` job runs first, as on every run; the `publish` job's `!cancelled()` condition means the
+  re-publish does not depend on its output.
 - The `publish to ghcr.io` job runs because `inputs.tag != ''`. It checks out `refs/tags/vX.Y.Z`, so it
-  publishes exactly the tagged content, but with the workflow file of the ref you selected (`main`).
-- The provenance attestation of a re-published version records the dispatched ref and commit (for
-  example `main`), not the tag's commit, because the workflow run belongs to the selected ref.
+  publishes exactly the tagged content, but with the workflow file of the ref you selected (`main`). The provenance
+  attestation therefore records the dispatched ref and commit, not the tag's commit.
 - The overwrite guard runs on this attempt too and sets the mode by what GHCR answers for the version:
   - `404` (not published): **publish** mode. Package, push, provenance attestation, signature and its
     verification, as on a normal release.
   - `200` on a manual run: **sign-only** mode. Nothing is packaged, pushed or attested. The digest from the
     guard's `Docker-Content-Digest` header is signed with cosign keyless only if it has a provenance
     attestation from this workflow (otherwise the run fails at *Only sign what this workflow built*); the
-    signature and the provenance are then verified. This is the recovery for a failure at the signing steps, and the backfill of versions published before
-    signing existed.
+    signature and the provenance are then verified.
   - `200` on an automatic (push) run still fails with `refusing to overwrite`. Nothing ever overwrites.
 - Signing a version twice only adds another signature to the digest; verification accepts either.
-- A manual `workflow_dispatch` runs the workflow file of the ref you select: always pass `--ref main`.
 
 ## Verification
 
@@ -96,11 +93,8 @@ Same as [Cutting a release](release.md#verification): an anonymous `helm pull` o
 - **A run fails at `Sign with cosign (keyless)` or `The signature and the provenance verify`:** read the log.
   A failure to obtain the OIDC token points at the job's `id-token: write` permission; a verification
   failure names the identity and the bundle types it found. Fix it on `main` and dispatch again.
-- **The push succeeded but the attestation step failed:** the version is on GHCR without provenance, and
-  this runbook cannot fix it: an automatic re-run stops at the overwrite guard (`200`, "refusing to
-  overwrite"), and a manual run is refused at *Only sign what this workflow built*. Do not overwrite; ship a
-  new patch release through [Cutting a release](release.md). (A failure at the signing steps is different:
-  the sign-only run above recovers it.)
+- **The push succeeded but the attestation step failed:** this runbook cannot fix it (a manual run is refused at
+  *Only sign what this workflow built*); ship a new patch release ([Cutting a release](release.md#if-something-goes-wrong)).
 - **The tagged content itself is broken** (a bad chart, not a failed publish): fix forward. Merge a `fix:`
   and release a new patch version through [Cutting a release](release.md).
 

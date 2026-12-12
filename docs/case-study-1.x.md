@@ -29,6 +29,30 @@ release's defaults, which lack the key
 ([upgrade guide](upgrading.md#every-upgrade-a-direct-install-must-not-use---reuse-values)). Before 1.0 that was a
 documented breaking change. From 1.0 it would break the promise.
 
+## The gate into 1.0
+
+1.0.0 changed no values, template or object; it only made the contract binding. Before cutting it, the published
+0.12.0 (`sha256:1934c306…142a`) ran ten scenarios on kind, in four cells: Kubernetes 1.33.12 and 1.37.0, each with
+Helm 3.22.0 and 4.3.0 (Docker Engine 29.10.0 in WSL2, Calico v3.33.0 as the CNI, on 2026-11-17).
+
+| Scenario | What it checked | Result |
+|---|---|---|
+| C1 | `e2e.sh` and `umbrella-lifecycle.sh` as they are | Pass on Helm 4.3; on Helm 3.22 a race in `e2e.sh` (below) |
+| C2 | Every README recipe installed and exercised (27 blocks), against fixtures for the platform each one names | Pass in every cell |
+| C3 | Each of the 12 published releases upgraded to 0.12.0 | Pass on Helm 4.3; on Helm 3.22 the same race |
+| C4 | A two-alias umbrella: upgrade, values change, rollback, uninstall | Pass in every cell |
+| C5 | Each shape 0.12.0 rejects, installed with 0.11.0: it fails at the API or never works at runtime | Pass in every cell |
+| C6 | A ConfigMap mounted at `/var/run/secrets`, the token beneath it | Pass in every cell: the token survives a resync and a roll |
+| C7 | The PodDisruptionBudget arithmetic at the eviction API, in every scaling mode | Pass in every cell |
+| C8 | Signature and provenance, the pulled package against `git archive v0.12.0`, the contract keys | Pass in every cell |
+| C9 | kubeconform against Kubernetes 1.33.12 and 1.37.0 | Pass in every cell |
+| C10 | Online Boutique (13 aliases) on 0.12.0 with helmfile, and the render diff against 0.11.0 | Pass in every cell |
+
+The Helm 3.22 failures were in the test, not the chart: `e2e.sh` read `readyReplicas` right after an upgrade with
+`maxSurge: 0, maxUnavailable: 1` on one replica, and Helm 3's legacy `--wait` counts that Deployment ready at zero Ready
+pods. [#31](https://github.com/jellalshadows/chart-base/pull/31) waits for the rollout; with it, every cell passed, so
+no 0.12.x was needed.
+
 ## How CI enforces it
 
 | Layer | Where | What it compares | Runs in |

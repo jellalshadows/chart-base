@@ -4,7 +4,7 @@ chart-base is one Helm application chart that deploys any workload of a business
 declares it once per component, each under its own alias, and no service writes a template. This page curates its
 [architecture decision records](adr/README.md): the ten decisions with the most consequence, each with the problem, the
 decision, the main alternative, the cost and the evidence. The records hold the full reasoning and every alternative
-considered, and the README's [design decisions](../README.md#design-decisions) summarize each one in a paragraph.
+considered.
 
 | # | Decision | In one line |
 |---|---|---|
@@ -247,29 +247,14 @@ considered, and the README's [design decisions](../README.md#design-decisions) s
   lint run without one.
 - **Evidence:** [ADR-0019](adr/0019-helm-4-first-helm-3-tested.md), [ADR-0023](adr/0023-no-chart-testing.md);
   [testing guide](guides/testing.md#overview); [`ci.yaml`](../.github/workflows/ci.yaml),
-  [`e2e.sh`](../.github/scripts/e2e.sh), [`readme-recipes.sh`](../.github/scripts/readme-recipes.sh); before 1.0.0, a
-  validation campaign against the published 0.12.0, on Kubernetes 1.33.12 and 1.37.0 with Helm 3.22.0 and 4.3.0, found
-  no defect of the chart ([1.0.0 record](releases/1.0.0.md)).
+  [`e2e.sh`](../.github/scripts/e2e.sh), [`readme-recipes.sh`](../.github/scripts/readme-recipes.sh); before 1.0.0, ten
+  scenarios against the published 0.12.0, on Kubernetes 1.33.12 and 1.37.0 with Helm 3.22.0 and 4.3.0, found no defect
+  of the chart ([the gate into 1.0](case-study-1.x.md#the-gate-into-10)).
 
 ## What chart-base leaves out
 
-Each of these is left out on purpose; the [roadmap](roadmap.md#out-of-scope) gives every reason, and
-[Waits for a major](roadmap.md#waits-for-a-major) lists the changes held for the next major.
-
-- **Workload kinds beyond Deployment, StatefulSet, CronJob and Job.** A DaemonSet conflicts with Pod Security
-  `restricted`.
-- **Several workloads or several Services per alias.** They break the one-workload-per-alias model that decision 2
-  rests on.
-- **A second path for secrets.** No SealedSecrets, plain Secrets or SecretProviderClass: the chart creates Secrets
-  through External Secrets Operator only, and references existing ones by name
-  ([ADR-0004](adr/0004-env-in-configmap-secrets-through-externalsecret.md)).
-- **Cluster-scoped RBAC.** No ClusterRole or ClusterRoleBinding: a component binds existing ClusterRoles in its own
-  namespace, never `cluster-admin` ([ADR-0042](adr/0042-existing-serviceaccount-and-namespaced-rbac.md)).
-- **The platform around the workload.** No cert-manager Certificate (TLS terminates at the Gateway), no chart-created
-  PersistentVolumeClaim for a Deployment (a StatefulSet gets a claim per pod,
-  [ADR-0071](adr/0071-a-statefulset-workload-type-with-a-claim-per-pod.md)), no Helm tests (the e2e already validates
-  the chart, and Argo CD does not run them).
-- **Escape hatches that would undo a decision above.** No `nameOverride` or `fullnameOverride`, no `.Capabilities`
-  gating, no resource presets, no `diagnosticMode` (`kubectl debug` covers it). For an object the chart does not
-  render, `extraObjects` renders it as written, named `<release>-<alias>.<key>`
-  ([ADR-0057](adr/0057-common-labels-and-annotations-service-annotations-and-extraobjects.md)).
+A DaemonSet, a second path for secrets, cluster-scoped RBAC, several workloads per alias and the escape hatches that
+would undo a decision above (name overrides, `.Capabilities` gating, resource presets) are left out on purpose. The
+[roadmap](roadmap.md#out-of-scope) gives each reason, and [Waits for a major](roadmap.md#waits-for-a-major) lists the
+changes held for the next major. For an object the chart does not render, `extraObjects` renders it as written
+([ADR-0057](adr/0057-common-labels-and-annotations-service-annotations-and-extraobjects.md)).
