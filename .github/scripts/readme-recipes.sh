@@ -7,7 +7,7 @@
 #   `helm install vending <out-dir>/<NN> --namespace vending [-f <out-dir>/<NN>/values-<name>.yaml]`),
 #   <NN>-manifest.yaml for a manifest block, blocks/ every block as extracted and every render.
 #
-# Extraction (deterministic; docs/guides/testing.md, "README recipes"): README.md (the generated file, where the
+# Extraction (deterministic): README.md (the generated file, where the
 # template escapes are resolved), from the line "## Recipes" to the next "## " heading. A line that is exactly ```yaml
 # opens a block and the next line that is exactly ``` closes it; any other fence is skipped whole. Blocks are numbered
 # in document order and reported by their first line and their "### " heading. Each block is one of:

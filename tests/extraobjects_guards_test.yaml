@@ -154,7 +154,7 @@ tests:
         secret: {apiVersion: v1, kind: Secret}
     asserts:
       - failedTemplate:
-          errorPattern: 'extraObjects\.secret \(v1 Secret, named vending-chart-base\.secret\) is a Secret, whose data would sit in the values in plain text \(ADR-0004\): deliver it with externalSecret, or as an extra ExternalSecret \(external-secrets\.io/v1\), then set extraObjects\.secret: null'
+          errorPattern: 'extraObjects\.secret \(v1 Secret, named vending-chart-base\.secret\) is a Secret, whose data would sit in the values in plain text: deliver it with externalSecret, or as an extra ExternalSecret \(external-secrets\.io/v1\), then set extraObjects\.secret: null'
 
   - it: rejects ComponentStatus (cluster) (T17)
     set:
@@ -514,7 +514,7 @@ tests:
         creds: {apiVersion: v1, kind: secret}
     asserts:
       - failedTemplate:
-          errorPattern: 'extraObjects\.creds \(v1 secret, named vending-chart-base\.creds\) is a Secret, whose data would sit in the values in plain text \(ADR-0004\): deliver it with externalSecret, or as an extra ExternalSecret \(external-secrets\.io/v1\), then set extraObjects\.creds: null'
+          errorPattern: 'extraObjects\.creds \(v1 secret, named vending-chart-base\.creds\) is a Secret, whose data would sit in the values in plain text: deliver it with externalSecret, or as an extra ExternalSecret \(external-secrets\.io/v1\), then set extraObjects\.creds: null'
 
   - it: rejects apps/v1 DEPLOYMENT, the kind compared case-insensitively (T17)
     set:

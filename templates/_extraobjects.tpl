@@ -28,7 +28,7 @@ object's API group (the part of apiVersion before the /) and kind, any version:
 - secret: a Secret (its data would sit in the values, ADR-0004);
 - cluster: every type marked +genclient:nonNamespaced in k8s.io/api v0.35.3 and v0.37.0, plus CustomResourceDefinition
   and APIService: an extra object is installed in the release namespace.
-The cluster rows are regenerated at each bump of the Kubernetes floor (docs/guides/development.md); each row is pinned
+The cluster rows are regenerated at each bump of the Kubernetes floor; each row is pinned
 by a test of tests/extraobjects_guards_test.yaml.
 Usage: include "chart-base.rejectedKinds" . | fromYaml
 */}}

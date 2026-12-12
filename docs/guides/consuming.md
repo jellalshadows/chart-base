@@ -3,7 +3,7 @@
 This guide is for platform teams that write an umbrella chart for a business domain and deploy it.
 The [README](../../README.md) has the quick start, the recipes and the values table; this guide
 explains the model behind them, the reason for each rule, and what to expect when something is wrong.
-chart-base is tested on Helm 4.3.0 and 3.22.0 ([ADR-0019](../adr/0019-helm-4-first-helm-3-tested.md)). *Source
+chart-base is tested on Helm 4.3.0 and 3.22.0. *Source
 reading* marks a behavior read in the upstream source and not run.
 
 Contents:
@@ -37,14 +37,11 @@ Contents:
   render time on invalid values, before anything reaches the cluster (see
   [Failure behavior](#failure-behavior)).
 - chart-base is an **application chart**, not a library chart, so that Helm validates every alias's
-  values against chart-base's `values.schema.json`
-  ([ADR-0001](../adr/0001-application-chart-consumed-through-aliases.md)).
+  values against chart-base's `values.schema.json`.
 
 Every object is named `<release>-<alias>` (`vending-sales`); the ConfigMaps and the Secret add a
-suffix (`-env`, `-files`, `-secrets`)
-([ADR-0008](../adr/0008-names-are-release-alias-and-never-truncated.md)). There are no
-`nameOverride` or `fullnameOverride` keys: the alias is the identity
-([ADR-0009](../adr/0009-no-name-overrides.md)).
+suffix (`-env`, `-files`, `-secrets`). There are no
+`nameOverride` or `fullnameOverride` keys: the alias is the identity.
 
 ## The umbrella `Chart.yaml`
 
@@ -75,7 +72,7 @@ dependencies:
 | `apiVersion: v2`, `name`, `version` | An ordinary Helm 3/4 chart. The umbrella has its own version, independent of chart-base's. |
 | `name: chart-base` | The chart to pull. The same name is repeated once per component. |
 | `version: <chart-base version>` | An exact chart-base version. It must be **identical in every entry** (see [Rules](#rules)). |
-| `repository: oci://ghcr.io/jellalshadows/charts` | The OCI registry that holds the chart, public on GHCR ([ADR-0003](../adr/0003-oci-on-ghcr.md)). It must be the same URL in every entry. With OCI there is no `helm repo add`. |
+| `repository: oci://ghcr.io/jellalshadows/charts` | The OCI registry that holds the chart, public on GHCR. It must be the same URL in every entry. With OCI there is no `helm repo add`. |
 | `alias: sales` | The name of the component. Helm renames the subchart to the alias, so the alias becomes the key for the component's values and the `<alias>` part of every object name. |
 | `condition: sales.enabled` | Helm reads this path in the umbrella's values and drops the whole component when it is `false`. |
 
@@ -85,8 +82,7 @@ helm template vending vending/      # renders vending-sales, vending-machines, .
 ```
 
 chart-base requires Kubernetes 1.33 or later. Its `kubeVersion` is `>=1.33.0-0`, and a guard in the
-templates repeats the check because Helm does not check a subchart's `kubeVersion`
-([ADR-0018](../adr/0018-kubernetes-version-floor.md)).
+templates repeats the check because Helm does not check a subchart's `kubeVersion`.
 
 ## Values: nested under the alias
 
@@ -109,22 +105,20 @@ machines:
   in the umbrella only to switch components on and off.
 - **`enabled` is reserved for `condition: <alias>.enabled`.** chart-base accepts it and ignores it.
 - **Every other key is checked.** The schema is strict: an unknown key under an alias is an error, not
-  an ignored value ([ADR-0011](../adr/0011-strict-draft-07-schema.md)). Required keys such as
-  `image.repository`, an image tag or digest, and `resources.requests` must be present
-  ([ADR-0014](../adr/0014-resource-requests-required.md)).
+  an ignored value. Required keys such as
+  `image.repository`, an image tag or digest, and `resources.requests` must be present.
 - **Quote a map key that YAML 1.1 reads as a boolean** (`on`, `yes`, `no`, `y`, `n`, `off`, lowercase, capitalized or
   uppercase). From a values file, unquoted, it reaches the chart as `true` or `false`, and two such keys collide
   silently: two sidecars `on` and `yes` render ONE container `"true"`. A quoted key (`"on":`) and a `--set` path keep
   the word.
 - **A `null` does not always delete a key**: what it does depends on the values layer and on the map
   ([next section](#what-a-null-does-in-each-values-layer)). chart-base's schema marks as `required` the keys whose
-  deletion would silently change a default, so such a `null` fails instead of flipping the default
-  ([ADR-0027](../adr/0027-required-keys-in-the-schema.md)).
+  deletion would silently change a default, so such a `null` fails instead of flipping the default.
 
 ## What a null does in each values layer
 
 Helm deletes a key set to `null` only when the chart's own `values.yaml` defines it; from 1.5.0 chart-base removes a
-`null` map entry or optional member itself ([ADR-0070](../adr/0070-a-null-means-absent-chart-wide.md)). Helm 4.3 adds
+`null` map entry or optional member itself. Helm 4.3 adds
 one exception of its own: it drops a `null` written in the umbrella's own values while nothing is passed for that
 component. So the result depends on where the `null` is written:
 
@@ -132,18 +126,18 @@ component. So the result depends on where the `null` is written:
   Helm 4.3 when a `-f` or `--set` value names that alias.
 - **Umbrella only (Helm 4.3):** from the umbrella's own values on Helm 4.3 while nothing is passed for that alias.
 
-Each row is pinned on both Helm versions by the alias contract ([testing guide](testing.md#the-alias-contract)).
+Each row is pinned on both Helm versions by the chart's alias contract test.
 
 | The `null` is written on | Passed | Umbrella only (Helm 4.3) |
 |---|---|---|
-| a chart default the schema requires ([ADR-0027](../adr/0027-required-keys-in-the-schema.md): `serviceAccount.automountToken`, `job.ttlSecondsAfterFinished`, `podSecurityContext`, `keda.minReplicaCount` and `keda.maxReplicaCount`; [ADR-0053](../adr/0053-externalsecret-datafrom-template-files-and-an-envfrom-switch.md): `externalSecret.envFrom`, `externalSecret.template` and its `mergePolicy`) | Helm removes it; the render fails (`missing property`) | ignored: the default stays (nothing fails when the default is valid; `resources` and `image.repository` then fail the schema like the next row) |
-| a key that an enabled block needs ([ADR-0047](../adr/0047-when-enabled-keys-required-externalsecret-source-probe-port-names.md): `cronjob.schedule`, `externalSecret.secretStoreRef.kind` and `.name`, `httpRoute.parentRefs`, `ingress.hosts`; [ADR-0061](../adr/0061-reserved-metadata-keys-and-a-required-ingress-class.md): `ingress.className`) | Helm removes it; the render fails (`missing property`) | ignored: the default (`""`, `[]`) stays and fails the schema (`minLength: got 0, want 1`, `minItems`); for `secretStoreRef.kind` the default `ClusterSecretStore` stays and renders |
+| a chart default the schema requires (`serviceAccount.automountToken`, `job.ttlSecondsAfterFinished`, `podSecurityContext`, `keda.minReplicaCount` and `keda.maxReplicaCount`; `externalSecret.envFrom`, `externalSecret.template` and its `mergePolicy`) | Helm removes it; the render fails (`missing property`) | ignored: the default stays (nothing fails when the default is valid; `resources` and `image.repository` then fail the schema like the next row) |
+| a key that an enabled block needs (`cronjob.schedule`, `externalSecret.secretStoreRef.kind` and `.name`, `httpRoute.parentRefs`, `ingress.hosts`; `ingress.className`) | Helm removes it; the render fails (`missing property`) | ignored: the default (`""`, `[]`) stays and fails the schema (`minLength: got 0, want 1`, `minItems`); for `secretStoreRef.kind` the default `ClusterSecretStore` stays and renders |
 | any other chart default (`podSecurityContext.runAsUser`, `securityContext.readOnlyRootFilesystem`, `ingress.className` while the Ingress is off) | the default is gone | ignored: the default stays |
 | a whole map that the chart's `values.yaml` defines (`config`, `env`, `podLabels`, `podAnnotations`, `nodeSelector`, `configFiles.files`, `volumes`, `initContainers`, `sidecars`, `keda`, `commonLabels`, `commonAnnotations`, `service.annotations`, `extraObjects`), and `autoscaling.behavior` and the list `autoscaling.metrics` | cleared (`keda: null` is KEDA off; `metrics: null` renders the built-in targets) | same result |
 | a whole map that the chart's `values.yaml` does not define (`resources.requests`) | schema error `got null, want object` | Helm drops it, and the required `requests` is then missing (`missing property 'requests'`) |
-| a required field of an entry or of a closed object (`valueFrom`, a source's `key`, a hook's `httpGet.port` or `exec.command`, a probe's `exec.command`), the only member of a `valueFrom` or a hook (every member `null`), or a reserved key of a label or annotation map ([ADR-0068](../adr/0068-schema-checks-on-map-keys-report-the-right-path.md)) | schema error (`got null, want …`, `'oneOf' failed, none matched`, `false schema`) | Helm drops it: a reserved key is then absent, a required field is missing (`missing property`), and a `valueFrom` or a hook left without a member fails the `oneOf` |
+| a required field of an entry or of a closed object (`valueFrom`, a source's `key`, a hook's `httpGet.port` or `exec.command`, a probe's `exec.command`), the only member of a `valueFrom` or a hook (every member `null`), or a reserved key of a label or annotation map | schema error (`got null, want …`, `'oneOf' failed, none matched`, `false schema`) | Helm drops it: a reserved key is then absent, a required field is missing (`missing property`), and a `valueFrom` or a hook left without a member fails the `oneOf` |
 | a key inside a pass-through object (`affinity.<key>`) | rendered as `null` in the manifest | dropped |
-| one entry of a map (`config.<KEY>`, `env.<NAME>`, a key of a label or annotation map, `nodeSelector.<key>`, a file of `configFiles.files`, an entry of `volumes`, `initContainers`, `sidecars`, `externalSecret.data`, `externalSecret.template.data`, `keda.triggers` or `extraObjects`, an entry of `resources.limits` or of `resources.requests` other than `cpu` and `memory`); an optional member of a closed object (`lifecycle.postStart`, a hook's handler next to another one, `strategy.rollingUpdate` or its `maxSurge`, `dnsConfig.options`, `ports[].servicePort`, a direction of `autoscaling.behavior`, a field of a main-container probe, a `valueFrom` source next to another one); an optional field below one of these, through maps (a list is kept as written) | removed by chart-base; a `commonLabels` or `commonAnnotations` value for the same key then applies ([ADR-0070](../adr/0070-a-null-means-absent-chart-wide.md) lists every case) | removed |
+| one entry of a map (`config.<KEY>`, `env.<NAME>`, a key of a label or annotation map, `nodeSelector.<key>`, a file of `configFiles.files`, an entry of `volumes`, `initContainers`, `sidecars`, `externalSecret.data`, `externalSecret.template.data`, `keda.triggers` or `extraObjects`, an entry of `resources.limits` or of `resources.requests` other than `cpu` and `memory`); an optional member of a closed object (`lifecycle.postStart`, a hook's handler next to another one, `strategy.rollingUpdate` or its `maxSurge`, `dnsConfig.options`, `ports[].servicePort`, a direction of `autoscaling.behavior`, a field of a main-container probe, a `valueFrom` source next to another one); an optional field below one of these, through maps (a list is kept as written) | removed by chart-base; a `commonLabels` or `commonAnnotations` value for the same key then applies | removed |
 
 When passed, a `null` stays an error on a required field, as the only member of a `valueFrom` or a hook, on a reserved
 key (row 6) and inside a list; a pass-through object renders it (row 7). What follows for overlays:
@@ -172,8 +166,7 @@ What an umbrella must get right, each with its reason.
 Helm's named templates (`define`) are global across an umbrella's subcharts. With two versions of
 the same chart in one umbrella, their template definitions collide and one version ends up rendering
 every alias; and `helm package` drops one of the versions. Pin the same `version:` and the same
-`repository:` in every entry
-([ADR-0001](../adr/0001-application-chart-consumed-through-aliases.md)).
+`repository:` in every entry.
 
 **Aliases are lowercase kebab-case, and `<release>-<alias>` must fit in 63 characters (52 for a CronJob or a
 StatefulSet).**
@@ -181,16 +174,13 @@ Object names must be valid DNS-1035 labels, which forbids uppercase. The lower l
 appends: a CronJob's controller adds an 11-character timestamp to the name of every Job it creates, and the StatefulSet
 controller writes the name, with a hash of up to 10 characters, in a label of every pod. chart-base fails the render
 for a name that is invalid or too long and never truncates it, because two truncated names can collide. Renaming an
-alias renames every object of the component, so Helm deletes the old objects and creates new ones
-([ADR-0008](../adr/0008-names-are-release-alias-and-never-truncated.md),
-[ADR-0071](../adr/0071-a-statefulset-workload-type-with-a-claim-per-pod.md)).
+alias renames every object of the component, so Helm deletes the old objects and creates new ones.
 
 **Toggle components with a real boolean: `sales.enabled: false`.**
 Helm only honors a boolean at the `condition` path. With a string such as `"false"`, Helm logs a warning ("returned
 non-bool value") and does not apply the condition, so the component stays in the release (source reading of Helm 3.22.0
 and 4.3.0); chart-base's schema, which declares `enabled` as a boolean, then rejects the value at render time. Write
-`false`, not `"false"`, and be careful with tooling that turns every value into a string
-([ADR-0011](../adr/0011-strict-draft-07-schema.md)).
+`false`, not `"false"`, and be careful with tooling that turns every value into a string.
 
 **Quote image tags: `tag: "1.10"`.**
 YAML reads an unquoted `1.10` as the number 1.1. The schema only accepts a string for `image.tag`, so an
@@ -204,20 +194,18 @@ reading). Expect a single dip when you enable it on a component that is already 
 
 **KEDA needs its CRDs, its operator and its metrics API server, and one autoscaler per component.**
 The KEDA chart installs them, and its admission webhook, by default (the e2e runs 2.21.0). Without the CRDs the whole
-release fails at install ([ADR-0012](../adr/0012-no-capabilities-gating.md)); without the operator a ScaledObject
+release fails at install; without the operator a ScaledObject
 cannot be deleted (its finalizer); without the metrics API server, which serves `external.metrics.k8s.io`, the HPA
 KEDA creates reads no trigger but `cpu` and `memory` (source reading of the KEDA chart). The optional webhook is what
 denies a second autoscaler of a Deployment. `autoscaling.enabled` and `keda.enabled` together fail the render; a
 running component switches with the [upgrade guide](../upgrading.md#switching-to-keda)
-([ADR-0056](../adr/0056-keda-scaledobject-a-curated-block-with-a-triggers-map.md);
-[more](#autoscaling-the-hpa-and-keda)).
+([more](#autoscaling-the-hpa-and-keda)).
 
 **`externalSecret` needs External Secrets Operator 0.16 or later, with its default template delimiters.**
 The chart renders `external-secrets.io/v1`, which External Secrets serves from 0.16.0 and alone from 0.17.0 (source
 reading; the e2e runs 2.11.0 only). The guard that rejects a constant in `template.data` looks for `{{`: a cluster
 whose External Secrets controller runs with other delimiters cannot use `template.data`
-([ADR-0053](../adr/0053-externalsecret-datafrom-template-files-and-an-envfrom-switch.md);
-[more](#secrets-from-external-secrets)).
+([more](#secrets-from-external-secrets)).
 
 **Install [Stakater Reloader](https://github.com/stakater/Reloader) with `reloadStrategy: annotations`.**
 Config changes roll the pods through a checksum annotation, inside the deploy. A Secret that External Secrets syncs, or
@@ -225,22 +213,18 @@ a Secret or ConfigMap that an operator or another team maintains, changes outsid
 content. With `reloadOnChange: true` (the default) chart-base lists them in Reloader annotations on the Deployment or
 StatefulSet, so their changes reach the pods; without Reloader in the cluster the annotations do nothing. The
 `annotations` strategy, set in Reloader's own installation, avoids drift between the cluster and what GitOps tools
-render ([ADR-0006](../adr/0006-checksum-for-config-reloader-for-secrets.md),
-[ADR-0033](../adr/0033-component-level-reload-on-change.md)).
+render.
 
 **A Gateway whose listener allows routes from the application namespace.**
 An HTTPRoute is accepted only if the listener it attaches to allows it. By default a Gateway
 listener only accepts routes from the Gateway's own namespace, so configure `allowedRoutes` on the
-listener that the route's `parentRefs` point to
-([ADR-0016](../adr/0016-httproute-first-ingress-optional.md)).
+listener that the route's `parentRefs` point to.
 
 **Label the monitors and rules for your Prometheus.**
 With its default values, kube-prometheus-stack (checked on chart version 91.8.2) selects only the monitors and rules
 labelled `release: <its release name>`: an object without the label is created and silently ignored. Set
 `metrics.labels.release` and `prometheusRule.labels.release` to that name, or configure kube-prometheus-stack to select
-every object ([README recipe](../../README.md#prometheus-monitoring-kube-prometheus-stack);
-[ADR-0038](../adr/0038-one-metrics-endpoint-servicemonitor-or-podmonitor.md),
-[ADR-0039](../adr/0039-prometheus-rules-travel-with-the-component.md)).
+every object ([README recipe](../../README.md#recipes)).
 
 **NetworkPolicy: a CNI that enforces it, and the namespaces of your Gateway's proxies and of Prometheus.**
 `networkPolicy` renders a standard NetworkPolicy, and only the CNI enforces it: on one that does not, the object is
@@ -252,16 +236,13 @@ Ingress or Gateway, a controller on the host network) is allowed elsewhere, for 
 `networkPolicy.ingress.routeTrafficAllowedElsewhere: true` tells the route guard so; it opens nothing. With
 `egress.enabled`, the defaults allow DNS to the `kube-system` pods labelled `k8s-app: kube-dns` on port 53: OpenShift
 and NodeLocal DNSCache need an `egress.dns` override, and a component that calls the Kubernetes API needs the API
-server's endpoint IPs and port in `toCIDRs` (the
-[NetworkPolicy recipe](../../README.md#zero-trust-inside-a-domain-umbrella-networkpolicy) has the values). While
+server's endpoint IPs and port in `toCIDRs`. While
 `egress.enabled` is `false` the egress destination lists must stay empty (an overlay that turns egress off clears them
-with `[]`). Do not use `ipBlock` for pods or Services: some CNIs never match pod traffic with a CIDR
-([ADR-0040](../adr/0040-networkpolicy-per-component-with-sibling-references.md)).
+with `[]`). Do not use `ipBlock` for pods or Services: some CNIs never match pod traffic with a CIDR.
 
 **RBAC: a ServiceAccount of the component, a token for what the pods use, and a deployer that holds what it grants.**
 `rbac.rules` renders a Role `<fullname>` and a RoleBinding for the pods' ServiceAccount, and `rbac.clusterRoles` a
-RoleBinding `<fullname>.<ClusterRole>` per existing ClusterRole, in the release namespace only
-([ADR-0042](../adr/0042-existing-serviceaccount-and-namespaced-rbac.md)).
+RoleBinding `<fullname>.<ClusterRole>` per existing ClusterRole, in the release namespace only.
 
 - **Render with the real `--namespace`.** The subject carries the release namespace; without the flag Helm falls back
   to `HELM_NAMESPACE`, the kubeconfig context or `default`, and piping that render into `kubectl apply -n <namespace>`
@@ -279,9 +260,8 @@ RoleBinding `<fullname>.<ClusterRole>` per existing ClusterRole, in the release 
 
 **An existing ServiceAccount: it must exist first, and it brings its own settings.**
 With `serviceAccount.create: false` and `serviceAccount.name`, the pods run as a ServiceAccount the chart does not
-create, for example one that a platform team annotated with a cloud identity (the
-[README recipe](../../README.md#an-existing-serviceaccount-with-a-cloud-identity-eks-irsa-gke-and-azure-workload-identity)
-covers the identities). It must exist before the pods: the API server rejects them otherwise. Its `imagePullSecrets`
+create, for example one that a platform team annotated with a cloud identity. It must exist before the pods: the API
+server rejects them otherwise. Its `imagePullSecrets`
 are added to pods that set none, and its deprecated `kubernetes.io/enforce-mountable-secrets` annotation rejects pods
 that reference a Secret it does not list, the component's `externalSecret` Secret included. Its annotations are its
 owner's: `serviceAccount.annotations` fails the render with `create: false` (an override file clears inherited
@@ -298,20 +278,17 @@ or budget of the component's own pods fights the chart: use `autoscaling`, `keda
 **Job components: expect them to run as Helm hooks.**
 A component with `workload.type: job` is rendered as a Helm hook (`job.phase: pre-deploy` by default, or
 `post-deploy`), and its ServiceAccount, ConfigMaps, ExternalSecret, NetworkPolicy, Role, RoleBindings and extra objects
-are hooks of the same phase. Hook resources are not part of the release, so `helm uninstall` does not delete them
-([ADR-0007](../adr/0007-jobs-as-helm-hooks.md)). The exception is the component's PrometheusRule: a regular release
-object, deleted by `helm uninstall`, and on the first install created only if the pre-deploy hook succeeds
-([ADR-0039](../adr/0039-prometheus-rules-travel-with-the-component.md)). If Helm's `--timeout` expires while the Job
+are hooks of the same phase. Hook resources are not part of the release, so `helm uninstall` does not delete them. The exception is the component's PrometheusRule: a regular release
+object, deleted by `helm uninstall`, and on the first install created only if the pre-deploy hook succeeds. If Helm's `--timeout` expires while the Job
 still runs, Helm deletes those support resources under the running pod: keep `job.activeDeadlineSeconds` below
 `--timeout`. With `networkPolicy` or `rbac` on, let the Job retry its first connections and API calls for a few
 seconds: a new policy or binding takes effect some time after it is created (the e2e's Job makes up to 20 attempts, one
-second apart; [ADR-0041](../adr/0041-job-component-networkpolicy-is-a-hook.md),
-[ADR-0043](../adr/0043-job-component-rbac-is-a-hook.md)). A pre-deploy Job's `serviceAccount.name` must not name a
+second apart). A pre-deploy Job's `serviceAccount.name` must not name a
 ServiceAccount that a sibling component creates: it does not exist yet when the Job runs on the first install.
 
 ## Init containers and sidecars
 
-A component's `initContainers` and `sidecars` ([ADR-0051](../adr/0051-init-containers-and-sidecars-are-two-maps-in-one-start-order.md)) live in its pod. What a consumer must know:
+A component's `initContainers` and `sidecars` live in its pod. What a consumer must know:
 
 - **The start order.** Every container starts in ascending `order` (default 0 for an init container, 1000 for a
   sidecar), init containers first on a tie, then by name; the next one starts once an init container has finished, or
@@ -330,8 +307,7 @@ A component's `initContainers` and `sidecars` ([ADR-0051](../adr/0051-init-conta
   whatever listens on that port). The token directory is reserved in every container's mounts.
 - **Resources.** Every container counts: the `order` changes what the scheduler reserves for the pod, the QoS class
   and LimitRange defaults cover every container, and a ResourceQuota on cpu or memory needs the tracked value on init
-  containers and sidecars too. The HPA's built-in targets measure the main container once there is a sidecar
-  ([ADR-0052](../adr/0052-hpa-targets-measure-the-main-container-with-sidecars.md)).
+  containers and sidecars too. The HPA's built-in targets measure the main container once there is a sidecar.
 - **Container names** are lowercase DNS-1123 labels, unique in the pod (the main container is named after the
   component).
 - **Batch components.** A sidecar on a `job` or `cronjob` needs `job.activeDeadlineSeconds`: a sidecar that exits
@@ -342,7 +318,7 @@ A component's `initContainers` and `sidecars` ([ADR-0051](../adr/0051-init-conta
 
 ## Secrets from External Secrets
 
-A component's `externalSecret` ([ADR-0053](../adr/0053-externalsecret-datafrom-template-files-and-an-envfrom-switch.md), [ADR-0054](../adr/0054-env-externalsecretkeyref-references-the-components-own-secret.md)) renders one ExternalSecret and its
+A component's `externalSecret` renders one ExternalSecret and its
 Secret `<fullname>-secrets`; its prerequisites are in [Rules](#rules). What a consumer must know:
 
 - **The precedence.** Inside the Secret: the `dataFrom` entries in list order (a later entry wins), then `data`, then
@@ -356,15 +332,13 @@ Secret `<fullname>-secrets`; its prerequisites are in [Rules](#rules). What a co
   `api-key` becomes one), also the keys that `items` projects as files. So the chart requires variable names for the
   keys that reach the Secret and rejects decoded content (`decodingStrategy: Base64`), unless the block is templated
   with `Replace` (the sources are then template inputs only): binary content in a variable keeps the container from
-  starting on some kubelet and container runtime versions, or beyond 128 KiB
-  ([ADR-0053](../adr/0053-externalsecret-datafrom-template-files-and-an-envfrom-switch.md) lists them). Files,
+  starting on some kubelet and container runtime versions, or beyond 128 KiB. Files,
   certificates and decoded content go with `envFrom: false`, `mountPath` and one
   `env.<NAME>.valueFrom.externalSecretKeyRef` per variable.
 - **The values.** A template is written quoted in a values file, never with `--set` (`--set-literal` or `--set-json`
   carry it), and in a helmfile `.gotmpl` values file as ``{{ `{{ .password }}` }}``. `version` is a string: quote a
   numeric version. An overlay replaces the whole `dataFrom` list; a `--set` of one item (`dataFrom[0].extract.key=...`)
-  silently drops the other entries when the list comes from the umbrella's own `values.yaml`
-  ([ADR-0053](../adr/0053-externalsecret-datafrom-template-files-and-an-envfrom-switch.md)). Vary a remote key per
+  silently drops the other entries when the list comes from the umbrella's own `values.yaml`. Vary a remote key per
   environment in one templated values file.
 - **Rollouts.** A template is not part of the deploy's rollout: editing it changes the ExternalSecret alone, Helm
   returns without rolling a pod, and the change arrives later through Reloader (outside `--wait` and
@@ -389,9 +363,8 @@ Secret `<fullname>-secrets`; its prerequisites are in [Rules](#rules). What a co
 
 Some Secrets are created inside the cluster by an operator, not synced from a secret manager: the `<cluster>-app`
 Secret of a CloudNativePG cluster, the Secret of a Strimzi `KafkaUser`. Reference them by name, in `env` (one key) or
-`envFrom` (the whole Secret), instead of copying them through `externalSecret`
-([README recipe](../../README.md#operator-created-secrets-and-pod-metadata-cloudnativepg-strimzi-opentelemetry),
-[ADR-0031](../adr/0031-existing-secrets-referenced-by-name.md)). The values never appear in your values file, and
+`envFrom` (the whole Secret), instead of copying them through `externalSecret`. The values never appear in your
+values file, and
 rotating the Secret restarts a Deployment's pods through Reloader (a CronJob run or a Job hook reads the current Secret
 when it starts). A reference to an object that does not exist is not caught at render time, and the pods wait as for a
 [missing ExternalSecret key](#secrets-from-external-secrets). On a CronJob the stuck run stays active
@@ -400,10 +373,7 @@ when it starts). A reference to an object that does not exist is not caught at r
 
 ## Autoscaling: the HPA and KEDA
 
-A Deployment or StatefulSet component scales with the chart's HorizontalPodAutoscaler (`autoscaling`,
-[ADR-0052](../adr/0052-hpa-targets-measure-the-main-container-with-sidecars.md),
-[ADR-0055](../adr/0055-hpa-behavior-and-metrics-are-validated-pass-throughs.md)) or with a KEDA ScaledObject (`keda`,
-[ADR-0056](../adr/0056-keda-scaledobject-a-curated-block-with-a-triggers-map.md)), never with both. What a consumer
+A Deployment or StatefulSet component scales with the chart's HorizontalPodAutoscaler (`autoscaling`) or with a KEDA ScaledObject (`keda`), never with both. What a consumer
 must know:
 
 - **A non-empty `autoscaling.metrics` is the whole list.** It replaces the built-in CPU and memory targets: restate the
@@ -431,8 +401,7 @@ must know:
   scale from zero, so the render fails when only they scale a `minReplicaCount: 0` component.
 - **Scale to zero is written on purpose** (`minReplicaCount: 0`; the chart's default is 1, KEDA's own 0). At zero the
   component has no pod behind its Service or route.
-- **The PodDisruptionBudget must allow one eviction at the replica floor**, in every mode
-  ([ADR-0062](../adr/0062-a-pdb-never-blocks-a-drain-at-the-replica-floor.md)). The floor is `max(keda.minReplicaCount,
+- **The PodDisruptionBudget must allow one eviction at the replica floor**, in every mode. The floor is `max(keda.minReplicaCount,
   1)` with KEDA, `autoscaling.minReplicas` with the HPA, otherwise `replicas` (at 0 nothing is checked). The render
   fails, naming the floor's source, when `pdb.minAvailable` reaches the floor (a percentage once rounded up, as the
   disruption controller does: `"50%"` of 1 pod is 1) or when `pdb.maxUnavailable` is `0` or `"0%"`. A budget that
@@ -448,7 +417,7 @@ must know:
 ## A StatefulSet: a claim per pod
 
 `workload.type: statefulset` (1.6.0) runs the component as a StatefulSet, for a component that keeps data on a disk of
-its own per pod ([ADR-0071](../adr/0071-a-statefulset-workload-type-with-a-claim-per-pod.md)). The pod template, the
+its own per pod. The pod template, the
 probes, the containers, the volumes and the integrations are the Deployment's; what differs:
 
 - **A claim per pod.** A `volumes` entry of type `volumeClaimTemplate` takes the fields of an `ephemeral` entry
@@ -481,9 +450,9 @@ probes, the containers, the volumes and the integrations are the Deployment's; w
 `commonLabels` and `commonAnnotations` are per alias (`global` is not read). The common labels join every labels map the
 chart writes (every object's metadata, the pod templates, the CronJob's job template, an `ephemeral` claim template and
 the ExternalSecret's `template.metadata.labels`), never a selector and never a StatefulSet's claim template, which the
-API server never lets change ([ADR-0071](../adr/0071-a-statefulset-workload-type-with-a-claim-per-pod.md)); the common annotations join every object's
+API server never lets change; the common annotations join every object's
 metadata, never a template's. A per-object map wins on a shared key. `extraObjects` renders objects the chart does not
-offer ([ADR-0057](../adr/0057-common-labels-and-annotations-service-annotations-and-extraobjects.md)). What to know:
+offer. What to know:
 
 1. **The first mistakes and what to write.** A list fails with `at '/extraObjects': got array, want null or object`:
    write a map keyed by the object's key. A `metadata.name` fails with `at '/extraObjects/<key>/metadata': additional
@@ -498,8 +467,7 @@ offer ([ADR-0057](../adr/0057-common-labels-and-annotations-service-annotations-
    `autoscaling` or `keda`, and `pdb` for a budget of the component's own pods (two budgets over one pod make the
    eviction API refuse every eviction of it).
 5. **`helm.sh/resource-policy: keep` in `commonAnnotations`** keeps the regular objects on uninstall, never a `job`
-   component's hooks: Helm deletes a hook without reading it
-   ([ADR-0042](../adr/0042-existing-serviceaccount-and-namespaced-rbac.md)).
+   component's hooks: Helm deletes a hook without reading it.
 6. **A controller may refuse an extra object's name**: one that copies the name into a label value (63 characters) or
    a DNS label may refuse its `.` or its length (up to 127 characters), and fails at reconcile, not at install
    (unverified in general).
@@ -515,8 +483,7 @@ offer ([ADR-0057](../adr/0057-common-labels-and-annotations-service-annotations-
    `podAnnotations`, `service.annotations`, `ingress.annotations`, `serviceAccount.annotations` and an extra object's
    own annotations) rejects `helm.sh/hook*`, `meta.helm.sh/*`, `checksum/config-env` and `checksum/config-files`, and
    `commonAnnotations` also the two Reloader keys the chart computes (`secret.reloader.stakater.com/reload`,
-   `configmap.reloader.stakater.com/reload`)
-   ([ADR-0061](../adr/0061-reserved-metadata-keys-and-a-required-ingress-class.md)). The labels and annotations of a
+   `configmap.reloader.stakater.com/reload`). The labels and annotations of a
    PrometheusRule's rules are alert fields, not metadata, and reject nothing.
 9. **Changing `commonLabels` rolls a Deployment's or a StatefulSet's pods** (the pod template changes); the next
    CronJob run and the next Job get them. `commonAnnotations` roll nothing.
@@ -541,34 +508,30 @@ workload kind. On a `job` component every extra object is a hook of the Job's ph
 - **A guard**: a rule across several keys or names that the schema cannot express, such as a name over the length
   limit, a PodDisruptionBudget that allows no eviction at the replica floor, a route without a source in the
   component's NetworkPolicy, or `rbac` for the namespace's `default` ServiceAccount. Its message starts with
-  `chart-base[<alias>]:` and names the keys; the sections above, and the ADRs they link, describe the guards of each
+  `chart-base[<alias>]:` and names the keys; the sections above describe the guards of each
   block.
 
 **`helm lint` is not the gate.** It does not fail on a guard: it prints the message as an INFO line (`funcMap fail` on
 Helm 4, `[INFO] Fail:` on Helm 3), exits 0, and renders under the placeholder release name `test-release`, so the name
 guards judge a name the deploy never uses. Through an umbrella it also passes a `null` from an `-f` file that deletes a
 required key (`api.rbac: null`, an extra object's `kind: null`), which `helm template` rejects. Gate the pipeline on
-`helm template` with the deploy's real values, release name and `--namespace`
-([ADR-0044](../adr/0044-guards-fail-the-render-helm-lint-reports-them.md)).
+`helm template` with the deploy's real values, release name and `--namespace`.
 
 **At install or upgrade**, when Helm talks to the cluster (`helm template` and `helm lint` do not catch these):
 
 - A kind whose CRD is not installed (HTTPRoute, ExternalSecret, ServiceMonitor, PodMonitor, PrometheusRule,
-  ScaledObject): Helm cannot build the object, so the release fails cleanly. chart-base does not skip such objects
-  ([ADR-0012](../adr/0012-no-capabilities-gating.md)).
+  ScaledObject): Helm cannot build the object, so the release fails cleanly. chart-base does not skip such objects.
 - Where KEDA's admission webhook runs, a ScaledObject for a Deployment that an HPA already scales: the webhook denies
   it (`the workload '<fullname>' of type 'apps/v1.Deployment' is already managed by the hpa '<fullname>'`) and the
   release fails, unless an earlier upgrade set `autoscaling.kedaHandover: true`
   ([switching to KEDA](../upgrading.md#switching-to-keda)).
 - A Role or a RoleBinding that grants a permission the deployer does not hold: the API server rejects it with
   `is attempting to grant RBAC permissions not currently held`, and the release fails; the objects already created
-  stay. An upgrade that changes a Role needs every rule of it held again
-  ([ADR-0042](../adr/0042-existing-serviceaccount-and-namespaced-rbac.md)).
+  stay. An upgrade that changes a Role needs every rule of it held again.
 - On Helm 4, for a release that Helm 4 installed, a switch to `strategy: {type: Recreate}` of a Deployment created
   without `strategy`, or with `{type: RollingUpdate}` only: the API server rejects the `rollingUpdate` it defaulted,
   next to Recreate (`spec.strategy.rollingUpdate: Forbidden`). The
-  [upgrade guide](../upgrading.md#switching-a-deployment-to-recreate-on-helm-4) has the ways around it
-  ([ADR-0050](../adr/0050-existing-claim-on-a-deployment-and-strategy-rollingupdate-null.md)).
+  [upgrade guide](../upgrading.md#switching-a-deployment-to-recreate-on-helm-4) has the ways around it.
 
 **At rollout**, in the cluster:
 
@@ -577,8 +540,7 @@ required key (`api.rbac: null`, an extra object's `kind: null`), which `helm tem
   failed with `ProgressDeadlineExceeded`, before Helm's default `--timeout` of 5 minutes. Helm 4.3's status watcher
   then stops and reports `status: Failed, message: Progress deadline exceeded`; Helm 3's legacy wait keeps waiting
   until `--timeout`. Neither shows the pod's own reason: find it with `kubectl describe` and the events. A component
-  that legitimately needs longer raises `progressDeadlineSeconds` under its alias
-  ([ADR-0017](../adr/0017-progress-deadline-240s.md)).
+  that legitimately needs longer raises `progressDeadlineSeconds` under its alias.
 - Helm only waits for a Deployment when you pass `--wait`, `--rollback-on-failure` (Helm 4) or `--atomic` (Helm 3).
   Without one of them, `helm upgrade` returns once the manifests are applied and a stuck rollout never fails the
   release: use one in the pipeline that deploys the umbrella.
@@ -587,11 +549,10 @@ required key (`api.rbac: null`, an extra object's `kind: null`), which `helm tem
   3.22.0 returned after 2 to 3 seconds, Helm 4.3.0 after 22 to 23), and with `minReadySeconds` before the pods count as
   available. On Helm 3, follow such an upgrade with `kubectl rollout status`.
 - A `pre-deploy` Job that fails: Helm waits for hooks of kind Job and fails the release, so a broken migration stops
-  the deploy before the other resources of the release are updated ([ADR-0007](../adr/0007-jobs-as-helm-hooks.md)).
+  the deploy before the other resources of the release are updated.
 - A pod that cannot be created or started, for a reason the render cannot see: a volume whose ConfigMap, Secret or
   claim does not exist; an existing ServiceAccount (`serviceAccount.name`), a `priorityClassName` or a
-  `runtimeClassName` that names nothing, so admission rejects every pod
-  ([ADR-0036](../adr/0036-rollout-and-runtime-knobs-are-validated-pass-throughs.md)); an init container or a sidecar
+  `runtimeClassName` that names nothing, so admission rejects every pod; an init container or a sidecar
   that cannot start; a `subPath` file of a claim, an `emptyDir` or an ephemeral volume mounted beneath a ConfigMap or
   Secret mount (the kubelet creates that mount point as a directory: source reading). A Deployment's rollout then fails
   at `progressDeadlineSeconds`, a Job hook makes Helm wait until `--timeout` (or `job.activeDeadlineSeconds`), and a
@@ -605,11 +566,10 @@ required key (`api.rbac: null`, an extra object's `kind: null`), which `helm tem
 the CNI or the authorizer reads them.
 
 - A monitor or a PrometheusRule that Prometheus does not select ([Rules](#rules)), and a `scrapeTimeout` greater than
-  `interval`, which the operator rejects ([ADR-0038](../adr/0038-one-metrics-endpoint-servicemonitor-or-podmonitor.md)).
+  `interval`, which the operator rejects.
 - A rule whose PromQL does not parse, where the operator's admission webhook is not deployed: the operator skips the
   whole PrometheusRule with a Warning event. Where it is (kube-prometheus-stack's default), the PrometheusRule is
-  rejected when Helm applies it and the whole umbrella's install or upgrade fails
-  ([ADR-0039](../adr/0039-prometheus-rules-travel-with-the-component.md)).
+  rejected when Helm applies it and the whole umbrella's install or upgrade fails.
 - A NetworkPolicy that the CNI does not enforce, an alias or a namespace that matches nothing, DNS settings that do
   not match the cluster, and the time the CNI takes to program a new policy.
 - An RBAC rule with a typo, or a ClusterRole that does not exist: it grants nothing.
@@ -640,23 +600,18 @@ These are practices for the umbrella, not features of chart-base.
 Read [`CHANGELOG.md`](../../CHANGELOG.md) for every version between the current one and the target,
 and the [upgrade guide](../upgrading.md) for what to change in your values.
 
-- From 1.0.0, only a major (`feat!:` or `fix!:`) removes or renames a values key, an object name or a selector label
-  ([ADR-0058](../adr/0058-the-1-0-contract-and-how-it-stays-frozen.md)). Before 1.0 a breaking change bumped the minor.
+- From 1.0.0, only a major (`feat!:` or `fix!:`) removes or renames a values key, an object name or a selector label. Before 1.0 a breaking change bumped the minor.
 - Bump the `version:` in **every** dependency entry of the umbrella at the same time (one version per
   umbrella), then run `helm dependency update` and commit the updated `Chart.lock`.
 - Bumping chart-base never restarts pods by itself: `helm.sh/chart` is not a pod label and the config checksums hash
-  only the ConfigMaps' data ([ADR-0010](../adr/0010-chart-version-never-restarts-pods.md)). A breaking release that
-  changes the pod template on purpose restarts them once and says so in the upgrade guide: 0.3.0
-  ([ADR-0035](../adr/0035-service-links-off-by-default.md)) and 0.12.0
-  ([ADR-0063](../adr/0063-the-chart-does-not-write-app-kubernetes-io-component.md)).
+  only the ConfigMaps' data. A breaking release that
+  changes the pod template on purpose restarts them once and says so in the upgrade guide: 0.3.0 and 0.12.0.
 
 ## Verifying what you deploy
 
-Every published version has a provenance attestation and, from the signing step on, a cosign signature
-([ADR-0022](../adr/0022-provenance-with-actions-attest.md),
-[ADR-0034](../adr/0034-keyless-cosign-signatures.md)). Versions published before signing existed are signed by a manual
-sign-only run (see the [re-publish runbook](../runbooks/republish-a-tag.md)), so check that a version is signed
-before you rely on it. The [README](../../README.md#versioning-and-releases) has the commands, with the exact identity
+Every published version has a provenance attestation and, from the signing step on, a cosign signature. Versions published before signing existed are signed by a manual
+sign-only run, so check that a version is signed
+before you rely on it. The [README](../../README.md) has the commands, with the exact identity
 and issuer: `gh attestation verify` proves which workflow built the digest, and `cosign verify ... | jq -e ...` proves
 that the `release.yaml` workflow on `main` signed it (plain `cosign verify` also accepts the attestation, hence the
 `jq` filter on the signature type).
