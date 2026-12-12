@@ -1,9 +1,7 @@
 # Upgrade guide
 
 Every 1.x release so far is backward-compatible: a values file that renders with 1.0.0 renders the same manifests with
-every later 1.x, but for the version in the `helm.sh/chart` label
-([ADR-0058](adr/0058-the-1-0-contract-and-how-it-stays-frozen.md),
-[ADR-0064](adr/0064-from-1-0-0-a-new-key-is-optional.md)). A breaking release carries `!` in its pull request title
+every later 1.x, but for the version in the `helm.sh/chart` label. A breaking release carries `!` in its pull request title
 (`feat!:` or `fix!:`) and, from 1.0.0, bumps the major version; there has been none since 1.0.0. Before 1.0 a breaking
 release bumped the minor: 0.2.0, 0.3.0, 0.6.0, 0.7.0 and 0.12.0.
 
@@ -37,34 +35,32 @@ key outside the new `keda` block, so from 0.9.x or later a `--reuse-values` upgr
 measured on Helm 4.3.0 and 3.22.0, by real upgrades and by rendering each release's `values.yaml` as the defaults.
 
 From 1.0.0 a new key is optional, never required, so a `--reuse-values` upgrade within 1.x renders; CI checks that shape
-on every pull request ([the alias contract](guides/testing.md#the-alias-contract)). Up to 1.4.x it still failed when
-your values set a key added after 1.0.0 to `null`; 1.5.0 fixed that ([ADR-0070](adr/0070-a-null-means-absent-chart-wide.md)).
+on every pull request. Up to 1.4.x it still failed when
+your values set a key added after 1.0.0 to `null`; 1.5.0 fixed that.
 The flag still never reads the new chart's defaults, so `--reset-then-reuse-values` remains the safe choice.
 
 ## From 0.x to 1.x
 
 1.0.0 changed no values, template or object: it made the contract of 0.12.0 binding, so 0.12.0 is the last release that
 can ask for a change. One upgrade can cross several releases: before 1.0.0 was cut, each of the 12 published 0.x
-releases was upgraded straight to 0.12.0 on kind ([case study](case-study-1.x.md)).
+releases was upgraded straight to 0.12.0 on kind.
 
 Before the upgrade, render every environment with the target version, exactly the `-f` and `--set` values its deploy
 uses, and every component enabled: `helm template` runs the schema and the guards, and each value the new version
 rejects fails there, naming its key. `helm lint` is not enough, because it reports a guard as an INFO line
-([ADR-0044](adr/0044-guards-fail-the-render-helm-lint-reports-them.md);
-[recommendations for umbrella authors](guides/consuming.md#recommendations-for-umbrella-authors)). Then start at the
+([recommendations for umbrella authors](guides/consuming.md#recommendations-for-umbrella-authors)). Then start at the
 first heading below whose target is newer than your version, and work through every step to the end. A step that does
 not match your values needs nothing.
 
 ### 0.1.x → 0.2.0
 
-1. **`externalSecret.reloadOnChange` moved to the component's `reloadOnChange`**
-   ([ADR-0033](adr/0033-component-level-reload-on-change.md)). If you set it, move it:
+1. **`externalSecret.reloadOnChange` moved to the component's `reloadOnChange`**. If you set it, move it:
    `<alias>.externalSecret.reloadOnChange: false` becomes `<alias>.reloadOnChange: false`. The old key fails with
    `additional properties 'reloadOnChange' not allowed`; the default is still `true`.
 
 ### 0.2.x → 0.3.0
 
-2. **Service links are off** ([ADR-0035](adr/0035-service-links-off-by-default.md)). Every pod template gets
+2. **Service links are off**. Every pod template gets
    `enableServiceLinks: false`: Deployments roll once, and CronJob and Job pods get it at their next run.
    `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT` are still injected. A component that reads another Service's
    link variables (`VENDING_SALES_SERVICE_HOST`) uses its DNS name instead (`vending-sales`), or sets
@@ -86,8 +82,7 @@ not match your values needs nothing.
 
 ### 0.5.x → 0.6.0
 
-5. **`serviceAccount.annotations` with `serviceAccount.create: false` fail the render**
-   ([ADR-0042](adr/0042-existing-serviceaccount-and-namespaced-rbac.md)). 0.5.0 ignored them: the pods ran as the
+5. **`serviceAccount.annotations` with `serviceAccount.create: false` fail the render**. 0.5.0 ignored them: the pods ran as the
    namespace's `default` ServiceAccount, which never carried them. Remove them, and the same objects render; an override
    file clears inherited annotations with `serviceAccount.annotations: null` (`{}` does not: Helm merges maps). If the
    pods need them (a cloud identity), set `create: true` instead: the pods move to the chart's `<fullname>` and roll once.
@@ -97,26 +92,23 @@ not match your values needs nothing.
 Three changes alter a working object without a render error:
 
 6. **A map-form config file loses every key whose value is `null` or empty (`key:`)**, from any values layer, outside
-   lists ([ADR-0045](adr/0045-null-in-configfiles-and-resources-is-absent.md)). The ConfigMap changes once. It matters
+   lists. The ConfigMap changes once. It matters
    where an empty value means something: an OpenTelemetry Collector section enabled by a bare `grpc:` fails its
    validation, and a Spring property blanked with a bare key silently falls back to the jar's value. Search the
    0.6.0 render of each environment for `null` in its `<fullname>-files` ConfigMaps, then write `key: {}` for a section
    with its defaults, `key: ""` for an empty value, or the string form of the file for a literal `null`.
 7. **A `null` entry of `resources.limits`, or of `resources.requests` other than `cpu` and `memory`, renders
-   nothing** (ADR-0045). 0.6.0 rendered it, and the API server stored `"0"`, a zero limit. What an upgrade does to such
+   nothing**. 0.6.0 rendered it, and the API server stored `"0"`, a zero limit. What an upgrade does to such
    a stored zero was not measured: check the component's limits afterwards.
-8. **`configFiles.mountPath` is sent as written**
-   ([ADR-0046](adr/0046-configfiles-mountpath-compared-normalized-rendered-as-written.md)): a trailing space or a ` #`
+8. **`configFiles.mountPath` is sent as written**: a trailing space or a ` #`
    comment, which 0.6.0 cut, now names another directory. Remove them.
 
 Other values now fail the render, naming the key. Two need care once fixed:
 
-9. **A main-container probe on a port name that `ports` does not declare**
-   ([ADR-0047](adr/0047-when-enabled-keys-required-externalsecret-source-probe-port-names.md)). The kubelet never runs
+9. **A main-container probe on a port name that `ports` does not declare**. The kubelet never runs
    such a probe, so a release can run today with one and now fails to upgrade. Once fixed, a liveness probe runs for the
    first time: check its path and thresholds before the rollout.
-10. **A misspelt key or a `null` in an entry of `httpRoute.parentRefs` or `httpRoute.matches`**
-    ([ADR-0048](adr/0048-httproute-parentrefs-and-matches-are-closed.md)). On Helm 3.22, and on Helm 4.3 for a release
+10. **A misspelt key or a `null` in an entry of `httpRoute.parentRefs` or `httpRoute.matches`**. On Helm 3.22, and on Helm 4.3 for a release
     that Helm 3 installed, the API server dropped such a field and the route was wider (`pathh: /api` matched every
     request): the fixed route matches less.
 
@@ -126,22 +118,20 @@ The others: an enabled `externalSecret` without a source; a `null` `cronjob.sche
 
 ### 0.9.x → 0.10.0
 
-Nothing to change. 0.10.0 adds KEDA ([ADR-0056](adr/0056-keda-scaledobject-a-curated-block-with-a-triggers-map.md)):
+Nothing to change. 0.10.0 adds KEDA:
 moving a running component from the chart's HPA to KEDA fails in one upgrade at KEDA's webhook, and back at zero
 replicas stays at zero. Follow [Switching to KEDA](#switching-to-keda) and [Switching back to the HPA](#switching-back-to-the-hpa).
 
 ### 0.11.x → 0.12.0
 
-0.12.0 is the 1.0 contract in one breaking release ([ADR-0058](adr/0058-the-1-0-contract-and-how-it-stays-frozen.md)):
+0.12.0 is the 1.0 contract in one breaking release:
 values that rendered with 0.11.0 can fail, and each failure names the key. Nothing is recreated: the selector labels,
 the object names and every values key are unchanged.
 
-11. **Every Deployment rolls once: the chart no longer writes `app.kubernetes.io/component`**
-    ([ADR-0063](adr/0063-the-chart-does-not-write-app-kubernetes-io-component.md)), which held the workload type and was
+11. **Every Deployment rolls once: the chart no longer writes `app.kubernetes.io/component`**, which held the workload type and was
     never a selector label. Check dashboards, alerts, log queries and policies that select on it (the workload's `kind`
     says the same); set it with Kubernetes' meaning through `commonLabels` or `podLabels` if you need it.
-12. **Probes are closed**, on the main container as on the sidecars
-    ([ADR-0059](adr/0059-one-probe-contract-for-every-container.md)). The error starts with
+12. **Probes are closed**, on the main container as on the sidecars. The error starts with
     `at '/probes/<kind>': 'allOf' failed`, and the next line names the field:
 
     | Values that rendered with 0.11.0 | 0.12.0 fails with | Remedy |
@@ -152,25 +142,22 @@ the object names and every values key are unchanged.
     | Liveness or startup `successThreshold` above 1 | `at '/probes/liveness/successThreshold': maximum: got 2, want 1` | 1, or remove it; the API server rejected it at install |
     | Readiness `terminationGracePeriodSeconds` | `at '/probes/readiness/terminationGracePeriodSeconds': got number, want null` | Remove it; the API server rejected it at install |
 
-13. **The main container gets the checks the sidecars already had**
-    ([ADR-0060](adr/0060-the-main-container-takes-the-entries-checks-and-one-token-directory-rule.md)), on values that
+13. **The main container gets the checks the sidecars already had**, on values that
     rendered with 0.11.0 and never worked: a `lifecycle` hook on a port name that `ports` does not declare (the hook
     never ran); a `subPath` of a `configMap` or `secret` volume with `items` that names none of their paths (the kubelet
     mounted an empty directory); UID 0 with `runAsNonRoot: true`, on the container or inherited from
     `podSecurityContext` (the kubelet never started it: give the main container a non-zero `securityContext.runAsUser`);
     and `configFiles.mountPath` at the ServiceAccount token directory, now with the token off too.
-14. **A PodDisruptionBudget must allow one eviction at the replica floor**
-    ([ADR-0062](adr/0062-a-pdb-never-blocks-a-drain-at-the-replica-floor.md)): `replicas: 2` with `pdb.minAvailable: 2`
+14. **A PodDisruptionBudget must allow one eviction at the replica floor**: `replicas: 2` with `pdb.minAvailable: 2`
     fails, for example. The message names the floor and the remedies; the rule is in
     [Autoscaling: the HPA and KEDA](guides/consuming.md#autoscaling-the-hpa-and-keda).
-15. **Reserved keys in `podLabels`, `podAnnotations`, `ingress.annotations` and `serviceAccount.annotations`**
-    ([ADR-0061](adr/0061-reserved-metadata-keys-and-a-required-ingress-class.md)): in `podLabels`, the chart's label
+15. **Reserved keys in `podLabels`, `podAnnotations`, `ingress.annotations` and `serviceAccount.annotations`**: in `podLabels`, the chart's label
     keys (`app.kubernetes.io/name`, `instance`, `part-of`, `version`, `managed-by`) and `helm.sh/chart`; in the
     annotation maps, `helm.sh/hook*`, `meta.helm.sh/*`, `checksum/config-env` and `checksum/config-files`. Remove the
     key; for the version label of an image pinned by digest alone, set a version-shaped `image.tag` next to the digest.
     Up to 1.3.0 the error names another key's path (`at '/prometheusRule': invalid propertyName '...'`); from 1.3.1 it
-    names the key's own ([ADR-0068](adr/0068-schema-checks-on-map-keys-report-the-right-path.md)).
-16. **`ingress.className` is required while the Ingress is enabled** (ADR-0061), where 0.11.0 could render an Ingress
+    names the key's own.
+16. **`ingress.className` is required while the Ingress is enabled**, where 0.11.0 could render an Ingress
     without a class for the cluster's default IngressClass to take. A `null` class now fails in every values layer
     (`at '/ingress': missing property 'className'`, or `minLength: got 0, want 1` where Helm drops the `null` and the
     default `""` applies): name the class. With the Ingress disabled, a `null` class still renders.
@@ -216,8 +203,7 @@ The release is then `failed`, and a retry fails the same way (measured on kube-a
 2.21.0's webhook, Helm 4.3.0 and 3.22.0). Three paths work, in this order of preference:
 
 1. **Mark the HPA, then switch (from 1.1.0).** First an upgrade with `autoscaling.kedaHandover: true`, which puts
-   `validations.keda.sh/hpa-ownership: "false"` on the chart's HPA and changes nothing else
-   ([ADR-0065](adr/0065-an-opt-in-handover-from-the-chart-s-hpa-to-keda.md)); then the upgrade with
+   `validations.keda.sh/hpa-ownership: "false"` on the chart's HPA and changes nothing else; then the upgrade with
    `keda.enabled: true` and `autoscaling.enabled: false` in the same values layer. KEDA's webhook skips an HPA with that
    annotation (KEDA v2.21.0 source), and Helm then deletes the HPA (the kind e2e asserts the switch). The chart renders
    no `replicas` while either autoscaler is on, so an HPA scales the workload throughout. The key is read only while
@@ -234,8 +220,7 @@ The release is then `failed`, and a retry fails the same way (measured on kube-a
 
 Two settings do not carry over. Restate the minimum in `keda`: `keda.minReplicaCount` defaults to 1,
 `autoscaling.minReplicas` to 2, and with one pod the PodDisruptionBudget's default of one unavailable pod lets a node
-drain evict it. With sidecars, the HPA's built-in targets measure the main container
-([ADR-0052](adr/0052-hpa-targets-measure-the-main-container-with-sidecars.md)), while a KEDA `cpu` or `memory` trigger
+drain evict it. With sidecars, the HPA's built-in targets measure the main container, while a KEDA `cpu` or `memory` trigger
 measures the whole pod unless `metadata.containerName` names the alias.
 
 ## Switching back to the HPA
@@ -266,8 +251,7 @@ spec.strategy.rollingUpdate: Forbidden: may not be specified when strategy `type
 ```
 
 Measured on kube-apiserver 1.33.0 and 1.37.0 with Helm 4.3.0. Helm 3.22.0 switches in place, and so does a release that
-Helm 3 installed, which `--server-side auto` keeps on client-side apply (source reading). Three routes, each measured
-([ADR-0050](adr/0050-existing-claim-on-a-deployment-and-strategy-rollingupdate-null.md)): stay on
+Helm 3 installed, which `--server-side auto` keeps on client-side apply (source reading). Three routes, each measured: stay on
 `{type: RollingUpdate, rollingUpdate: {maxSurge: 0, maxUnavailable: 1}}`, which adds no pod either; switch to Recreate
 in a later upgrade, once Helm owns both `rollingUpdate` keys; or run that one upgrade with `--server-side=false`. It
 matters first for a Deployment that gains an existing `ReadWriteOnce` claim, which needs a strategy that adds no pod.
