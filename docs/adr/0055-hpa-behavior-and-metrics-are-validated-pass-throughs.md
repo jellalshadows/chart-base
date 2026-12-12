@@ -11,7 +11,7 @@ Until 0.9.0 the chart's HorizontalPodAutoscaler had two built-in targets, `autos
 and `targetMemoryUtilizationPercentage`, and no way to scale on another metric or to shape the scaling. Kubernetes'
 `autoscaling/v2` has both: `spec.behavior` (per direction a stabilization window, a select policy and rate policies)
 and `spec.metrics` (five source types). What the API server does with them was measured on kube-apiserver 1.33.0 and
-1.37.0 (the 0.10.0 research, 109 manifests): it accepts a target `type` that disagrees with its value field
+1.37.0 (109 manifests): it accepts a target `type` that disagrees with its value field
 (`type: Value` with `averageValue`), a `Resource` named `foo`, a `ContainerResource` that names a container the pod does
 not have, and `metrics: []`, which it stores as CPU at 80% without a word; `behavior.*.tolerance` is
 dropped without a word on 1.33 and 1.34 (an alpha gate, off) and stored from 1.35 (source reading of each release's

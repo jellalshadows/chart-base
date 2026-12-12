@@ -100,10 +100,10 @@ to 1.36 and only warns outside them), with the KEDA chart 2.21.0's CRDs, Helm 4.
   finalizer holds `helm uninstall --wait`.
 - With Helm 4 `--wait`, a ScaledObject whose `Ready` is False or Unknown when Helm reads it fails the upgrade at the
   timeout (Helm 3 does not look): an upgrade that does not change it while its trigger source is down fails so
-  (measured by the 0.10.0 research). A new or changed ScaledObject can pass before KEDA's operator has reported
+  (measured). A new or changed ScaledObject can pass before KEDA's operator has reported
   (measured: an invalid one alone in its release returned in 0 to 1 s, exit 0), so `--wait` is no proof that it is
   Ready: gate on `kubectl wait --for=condition=Ready`, as the kind e2e does. A `fallback` keeps it Ready while its
-  trigger source is down (measured by the 0.10.0 research); a scaler that connects when it is built (rabbitmq,
+  trigger source is down (measured); a scaler that connects when it is built (rabbitmq,
   measured) makes it not Ready while the source cannot be reached.
 - `keda-hpa-<fullname>` is not in the release; it carries the ScaledObject's labels and annotations, and equals a sibling
   alias's own HPA only for contrived names (release `keda`, aliases `api` on KEDA and `hpa-keda-api` on the HPA: both
