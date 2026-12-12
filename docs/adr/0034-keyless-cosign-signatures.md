@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-09-29
 - **Since:** after 0.2.0 (ci)
-- **Related:** [ADR-0022](0022-provenance-with-actions-attest.md), [ADR-0029](0029-publishing-built-for-recovery.md)
+- **Related:** [ADR-0022](0022-provenance-with-actions-attest.md) (amended), [ADR-0029](0029-publishing-built-for-recovery.md) (amended)
 
 ## Context
 

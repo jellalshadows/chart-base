@@ -1,6 +1,6 @@
 # ADR-0035: Service links are off by default
 
-- **Status:** Accepted
+- **Status:** Accepted — amended by [ADR-0071](0071-a-statefulset-workload-type-with-a-claim-per-pod.md) (1.6.0: a StatefulSet renders `enableServiceLinks` too)
 - **Date:** 2026-09-29
 - **Since:** 0.3.0
 - **Related:** [ADR-0010](0010-chart-version-never-restarts-pods.md) (amended),

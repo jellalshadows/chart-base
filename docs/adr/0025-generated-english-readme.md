@@ -1,6 +1,6 @@
 # ADR-0025: Generated README, in English
 
-- **Status:** Accepted
+- **Status:** Accepted — amended by [ADR-0072](0072-the-readme-links-to-the-decision-records.md) (the README no longer summarizes each decision)
 - **Date:** 2026-09-27
 - **Since:** 0.1.0
 

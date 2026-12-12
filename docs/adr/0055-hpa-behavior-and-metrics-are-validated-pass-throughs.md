@@ -62,7 +62,7 @@ the kubelet's CRI stats provider at v1.33.12 and v1.37.0 and of metrics-server 0
   one direction; `behavior: null` removes the block (measured by the alias contract). On Helm 4.3 a `null` inside
   `behavior` in the umbrella's own values, a direction or a field of one, is dropped while nothing is passed for the
   alias (a direction or a block left empty then fails `minProperties`), and it fails the schema on Helm 3.22 and in
-  every other layer (measured: a direction by the alias contract, a field by the final review of 0.10.0).
+  every other layer (measured: a direction by the alias contract, a field by rendering).
 - The API server stores a rendered behavior and metrics list as rendered, plus its defaults for a direction that sets
   `selectPolicy` alone, and a number quantity as a string (kube-apiserver 1.33.0 and 1.37.0, Helm 4.3.0 and 3.22.0,
   measured). The e2e checks the stored behavior of the `full` scenario; the non-empty list is unit-tested only.

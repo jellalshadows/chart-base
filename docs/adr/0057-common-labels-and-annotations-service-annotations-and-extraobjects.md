@@ -35,8 +35,7 @@ SealedSecret). The facts that shape the contract:
   `pkg/kube/client.go`, v3.20.1, and apimachinery v0.37.0 `unstructured/helpers.go`, source reading).
 - Helm's schema library reports a `propertyNames` failure at an unrelated path, which moves between Helm versions (an
   extra object's reserved label: `at '/prometheusRule/enabled/name/ports'` on 4.3.0, `at
-  '/prometheusRule/enabled/kind/labels'` on 3.22.0); the key is named, the map is not (measured by the design's
-  critique). A schema rule fails `helm lint` directly and through an umbrella; a guard only prints an INFO line
+  '/prometheusRule/enabled/kind/labels'` on 3.22.0); the key is named, the map is not (measured). A schema rule fails `helm lint` directly and through an umbrella; a guard only prints an INFO line
   ([ADR-0044](0044-guards-fail-the-render-helm-lint-reports-them.md)).
 
 ## Decision
@@ -138,7 +137,7 @@ common labels, as it announced).
   `-ignore-missing-schemas`).
 - A reserved key's message names the key, not the map; the docs list which maps reject which keys. ADR-0044's gap
   reaches the new required fields: an `-f` `extraObjects.<key>.kind: null` passes an umbrella's `helm lint` and fails
-  `helm template` (measured by the design's critique).
+  `helm template` (measured).
 
 ## Alternatives considered
 
@@ -157,7 +156,7 @@ and the Secret are what a storage or secret cost report reads.
 
 A guard's message could name the map, but a guard only prints an INFO line under `helm lint` (ADR-0044); the schema
 rule fails `helm lint` directly and through an umbrella, as `podLabels`, `metrics.labels` and `prometheusRule.labels`
-already do. This closes, for the new maps, the follow-up recorded in [0.6.0's release record](../releases/0.6.0.md)
+already do. This closes, for the new maps, the follow-up left open in 0.6.0
 (a reserved `podLabels` key reported at the wrong path, to move to a guard): the schema rule stays.
 
 ### `extraObjects` as a list, or a consumer-written name

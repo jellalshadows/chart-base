@@ -18,7 +18,7 @@ cache with a disk, a queue's local log, a small replicated store) has two option
 
 A StatefulSet gives each pod a stable name (`<name>-<ordinal>`), a claim per pod from its claim templates that outlives
 the pod, and a DNS name per pod through a headless Service. The StatefulSet type was planned as 0.13.0 and cut before
-1.0 ([roadmap](../roadmap.md#cut-before-10)): stateful systems usually run under their own operators. The cut row
+1.0 (roadmap): stateful systems usually run under their own operators. The cut row
 named what it would be: `workload.type: statefulset`, a `statefulset` block, a headless Service, a 52-character name
 guard, and claim templates in the `volumes` name space. 1.6.0 ships it additively: from 1.0.0 a minor release adds,
 and every value that renders on 1.5.0 renders the same manifest
